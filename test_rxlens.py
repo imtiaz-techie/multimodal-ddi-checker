@@ -2,6 +2,7 @@ from rxlens_core import RxLensMedicineEngine
 from rxlens_ddi import RxLensDDIEngine
 from rxlens_ocr import build_ddi_input_text
 from phr_ui import RxLensPHRUI
+from rxlens_advisor import RxLensAdvisor
 
 
 def run_all_tests():
@@ -25,14 +26,24 @@ def run_all_tests():
     assert isinstance(ddi_out, dict), "run_ddi_check should return a dict"
     assert len(ddi_out.get("ddi_alerts", [])) > 0, f"Expected DDI alert for Warfarin + Ibuprofen, got: {ddi_out}"
 
-    # 3. Empty / non-medicine text edge case
+    # 3. Price ranking & safety report check via RxLensAdvisor
+    advisor = RxLensAdvisor(ui)
+    ranked_alts = advisor.rank_alternatives_by_price("Napa 500mg", limit=3)
+    assert len(ranked_alts) > 0, "Expected price-ranked alternatives for Napa 500mg"
+    prices = [r["numeric_price"] for r in ranked_alts if r.get("has_price")]
+    assert prices == sorted(prices), f"Expected ascending price order, got: {prices}"
+
+    report = advisor.build_report_text(cleaned_rx, alt_query="Napa 500mg")
+    assert "RxLens AI Clinical & Price Report" in report, "Report header missing"
+    assert "Price-Ranked Alternatives for \x27Napa 500mg\x27:" in report, "Price ranking section missing in report"
+
+    # 4. Empty / non-medicine text edge case
     empty_out = ui.run_ddi_check("")
     assert isinstance(empty_out, dict), "Empty input should still return a dict safely"
 
     print("ALL TESTS PASSED SUCCESSFULLY!")
-    print("Sample DDI Alerts:", ddi_out.get("ddi_alerts"))
+    print("Top Ranked Alternatives:", [(r.get("price_rank"), r.get("brand_name"), r.get("numeric_price")) for r in ranked_alts])
     print("Condition Warnings:", ddi_out.get("condition_warnings"))
-    print("Allergy Alerts:", ddi_out.get("allergy_alerts"))
 
 
 if __name__ == "__main__":
