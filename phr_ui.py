@@ -170,53 +170,54 @@ class RxLensPHRUI:
             }
         return report
 
+    def get_advisor_report(self, prescription_text: str = "", alt_query: str = "Napa 500mg"):
+        from rxlens_advisor import RxLensAdvisor
+
+        advisor = RxLensAdvisor(self)
+        return advisor.build_report_text(prescription_text=prescription_text, alt_query=alt_query)
+
     def run_cli(self) -> None:
-        print("=== RxLens AI - PHR, Medicine Lookup & DDI Checker ===")
+        print("--- RxLens AI - PHR, Medicine Lookup & DDI Checker ---")
         while True:
             print("\n1. Set Patient Profile")
             print("2. Add Medication to PHR")
             print("3. View PHR Summary")
+            print("6. Full Safety & Price-Ranked Report")
             print("4. Lookup Medicine Info & Alternatives")
             print("5. Consolidate Prescription & Check DDI")
-            print("6. Exit")
-            choice = input("Choose an option (1-6): ").strip()
+            print("7. Exit")
+            choice = input("Choose an option (1-7): ").strip()
 
             if choice == "1":
                 name = input("Patient name: ").strip()
                 age_raw = input("Age (optional): ").strip()
                 age = int(age_raw) if age_raw.isdigit() else None
-                allergies = input("Allergies (comma separated): ").split(",")
-                conditions = input("Conditions (comma separated): ").split(",")
+                allergies = [a.strip() for a in input("Allergies (comma separated): ").split(",") if a.strip()]
+                conditions = [c.strip() for c in input("Conditions (comma separated): ").split(",") if c.strip()]
                 profile = self.phr.set_patient_profile(name, age, allergies, conditions)
                 print("Saved profile:", profile)
-
             elif choice == "2":
                 med = input("Medicine brand/name: ").strip()
                 dosage = input("Dosage (e.g. 500mg): ").strip()
                 schedule = input("Schedule (e.g. 1+0+1): ").strip()
                 meds = self.phr.add_medication(med, dosage, schedule)
                 print("Current medications:", meds)
-
             elif choice == "3":
                 print(json.dumps(self.phr.get_summary(), indent=2, ensure_ascii=False))
-
             elif choice == "4":
                 query = input("Enter medicine name to inspect: ").strip()
                 result = self.lookup_medicine(query)
                 print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
-
             elif choice == "5":
                 rx_text = input("Paste prescription text (optional, press Enter to skip): ").strip()
                 report = self.run_ddi_check(prescription_text=rx_text)
                 print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
-
             elif choice == "6":
+                alt_q = input("Medicine name for price-ranked alternatives (default Napa 500mg): ").strip() or "Napa 500mg"
+                rx_text = input("Paste prescription text (optional, press Enter to skip): ").strip()
+                print("\n" + self.get_advisor_report(prescription_text=rx_text, alt_query=alt_q))
+            elif choice == "7":
                 print("Exiting PHR & UI module.")
                 break
             else:
-                print("Invalid option. Please enter 1 to 6.")
-
-
-if __name__ == "__main__":
-    ui = RxLensPHRUI()
-    ui.run_cli()
+                print("Invalid option. Please enter 1 to 7.")
