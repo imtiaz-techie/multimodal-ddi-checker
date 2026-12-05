@@ -56,7 +56,7 @@ All settings are environment variables — see [.env.example](.env.example). `GE
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m pytest       # 73 tests (engine, regressions, API, OCR, RAG)
+.venv\Scripts\python -m pytest       # 74 tests (engine, regressions, API, OCR, RAG)
 cd frontend; npm test                # 11 tests
 ```
 Results: [TEST_REPORT.md](TEST_REPORT.md).

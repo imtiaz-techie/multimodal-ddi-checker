@@ -41,6 +41,10 @@ def collect_inputs(db: Session, patient: Patient, include_active: bool, prescrip
         meds = db.scalars(select(Medication).where(Medication.patient_id == patient.id,
                                                    Medication.status == "active")).all()
         for m in meds:
+            # Confirming a prescription copies its items into the medication list.
+            # If that same prescription is also selected, count each item only once.
+            if prescription_id is not None and m.prescription_id == prescription_id:
+                continue
             queries.append(_query_for(m.brand or m.name, m.strength, None))
             sources.append("active_medication")
     if prescription_id is not None:
