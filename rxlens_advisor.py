@@ -1,5 +1,19 @@
-import re
+"""Price-ranked alternatives, safety synthesis and a plain-text report on top of the PHR UI.
+
+Fix history (see IMPLEMENTATION_LOG.md, BUG-07):
+The previous version read `self.phr.allergies`, `self.phr.conditions` and
+`self.phr.patient_name`, which never existed (PHR data lives in
+`self.phr.data["patient"]`). Its extra allergy/condition checks therefore always
+ran on empty lists and the report always printed "Patient: Patient".
+Allergy and condition screening now happens once, in RxLensDDIEngine, using the
+real patient profile; this class adds monograph safety profiles and the report.
+"""
+
+from __future__ import annotations
+
 from typing import Any, Dict, List, Optional
+
+from rxlens_knowledge import MEDICAL_DISCLAIMER
 
 
 class RxLensAdvisor:
@@ -11,164 +25,121 @@ class RxLensAdvisor:
         self.ddi = phr_ui.ddi_engine
         self.phr = phr_ui.phr
 
+    # ------------------------------------------------------------ patient data
+    def patient_profile(self) -> Dict[str, Any]:
+        data = self.phr.data if isinstance(getattr(self.phr, "data", None), dict) else {}
+        patient = data.get("patient") if isinstance(data.get("patient"), dict) else {}
+        return {
+            "name": (patient.get("name") or "").strip() or None,
+            "age": patient.get("age"),
+            "allergies": [str(a).strip() for a in patient.get("allergies") or [] if str(a).strip()],
+            "conditions": [str(c).strip() for c in patient.get("conditions") or [] if str(c).strip()],
+        }
+
+    # ------------------------------------------------------------ alternatives
     def rank_alternatives_by_price(
         self,
         query: str,
-        same_dosage_form_only: bool = False,
+        same_dosage_form_only: bool = True,
         limit: int = 5,
     ) -> List[Dict[str, Any]]:
-        """Return equivalent medicines ranked from lowest to highest extracted price."""
-        resolved = self.ddi.resolve_medicine(query)
-        target_form = None
-        if isinstance(resolved, dict) and isinstance(resolved.get("raw"), dict):
-            target_form = str(resolved["raw"].get("dosage form") or "").strip().lower() or None
+        """Equivalent medicines ranked from lowest to highest unit price.
 
-        raw_alts = self.core.find_equivalent_alternatives(query, limit=max(limit * 4, 20))
-        if not isinstance(raw_alts, list):
-            return []
-
-        filtered: List[Dict[str, Any]] = []
-        for item in raw_alts:
-            if not isinstance(item, dict):
-                continue
-            item_form = str(item.get("dosage_form") or "").strip().lower()
-            if same_dosage_form_only and target_form and item_form and item_form != target_form:
-                continue
-
-            price_val = item.get("extracted_price")
-            if price_val is None:
-                pkg = str(item.get("package_size") or "")
-                m = re.search(r"(\d+(?:\.\d+)?)", pkg.replace(",", ""))
-                price_val = float(m.group(1)) if m else None
-            else:
-                try:
-                    price_val = float(price_val)
-                except (TypeError, ValueError):
-                    price_val = None
-
+        Eligibility (same ingredient, strength AND dosage form) is always enforced by
+        the core engine; `same_dosage_form_only` is kept only for backwards compatibility.
+        Items without a comparable price are placed last and flagged, never given a guessed price.
+        """
+        report = self.core.get_alternatives(query, limit=limit)
+        ranked: List[Dict[str, Any]] = []
+        for idx, item in enumerate(report.get("alternatives") or [], start=1):
             enriched = dict(item)
-            enriched["numeric_price"] = price_val
-            enriched["has_price"] = price_val is not None
-            filtered.append(enriched)
+            enriched["numeric_price"] = item.get("unit_price") if item.get("price_comparable") else None
+            enriched["has_price"] = enriched["numeric_price"] is not None
+            enriched["price_rank"] = idx
+            ranked.append(enriched)
+        return ranked
 
-        # Sort priced options ascending first, then unpriced options
-        ranked = sorted(
-            filtered,
-            key=lambda x: (0 if x["has_price"] else 1, x["numeric_price"] if x["has_price"] is not None else float("inf")),
-        )
-
-        for idx, row in enumerate(ranked[:limit], start=1):
-            row["price_rank"] = idx
-        return ranked[:limit]
-
+    # ---------------------------------------------------------------- safety
     def evaluate_patient_safety(self, prescription_text: str) -> Dict[str, Any]:
-        """Combine DDI check with generic contraindication/allergy/condition insights."""
-        base_result = self.ui.run_ddi_check(prescription_text)
-        if not isinstance(base_result, dict):
-            base_result = {"raw_result": base_result}
+        """DDI / duplicate / allergy / condition check (with real PHR data) + monograph profiles."""
+        result = self.ui.run_ddi_check(prescription_text)
+        if not isinstance(result, dict):
+            result = {"raw_result": result}
 
-        allergies = [str(a).strip().lower() for a in getattr(self.phr, "allergies", []) or []]
-        conditions = [str(c).strip().lower() for c in getattr(self.phr, "conditions", []) or []]
-
-        meds = base_result.get("consolidated_medications") or []
-        extra_allergy_alerts: List[Dict[str, Any]] = []
-        extra_condition_warnings: List[Dict[str, Any]] = []
-        safety_profiles: List[Dict[str, Any]] = []
-
-        for med in meds:
-            if not isinstance(med, dict):
+        profiles: List[Dict[str, Any]] = []
+        for med in result.get("consolidated_medications") or []:
+            if not isinstance(med, dict) or not med.get("matched"):
                 continue
-            generic = str(med.get("generic") or med.get("input") or "").strip()
-            brand = str(med.get("brand") or med.get("input") or "").strip()
-            g_low = generic.lower()
-            b_low = brand.lower()
-
-            info = self.core.get_generic_safety_info(generic) if generic else None
-            drug_class = str((info or {}).get("drug_class") or "").lower()
-            contra_html = str((info or {}).get("contraindications_description") or "")
-            contra_text = re.sub(r"<[^>]+>", " ", contra_html)
-            contra_text = re.sub(r"\s+", " ", contra_text).strip().lower()
-
-            if generic or brand:
-                safety_profiles.append({
-                    "brand": brand,
-                    "generic": generic,
-                    "drug_class": (info or {}).get("drug_class"),
-                    "contraindication_summary": contra_text[:240] if contra_text else None,
+            for ingredient in med.get("ingredients") or []:
+                mono = self.core.get_monograph(ingredient) if hasattr(self.core, "get_monograph") else None
+                contra = ((mono or {}).get("sections") or {}).get("contraindications") or ""
+                profiles.append({
+                    "brand": med.get("brand"),
+                    "generic": ingredient,
+                    "drug_class": (mono or {}).get("drug_class"),
+                    "contraindication_summary": contra[:240] or None,
+                    "monograph_link": (mono or {}).get("monograph_link"),
+                    "monograph_available": mono is not None,
                 })
+        result["safety_profiles"] = profiles
+        result["patient"] = self.patient_profile()
+        return result
 
-            for allergy in allergies:
-                if not allergy:
-                    continue
-                if allergy in g_low or allergy in b_low or allergy in drug_class or allergy in contra_text:
-                    extra_allergy_alerts.append({
-                        "allergy": allergy,
-                        "medicine": brand or generic,
-                        "generic": generic,
-                        "source": "phr_and_generic_safety",
-                    })
-
-            for cond in conditions:
-                if not cond:
-                    continue
-                matched_keyword = cond
-                if cond == "kidney" and any(k in contra_text for k in ["renal", "kidney", "nephro"]):
-                    matched_keyword = "renal/kidney"
-                elif cond == "liver" and any(k in contra_text for k in ["hepatic", "liver", "hepato"]):
-                    matched_keyword = "hepatic/liver"
-
-                if cond in contra_text or matched_keyword != cond:
-                    extra_condition_warnings.append({
-                        "condition": cond,
-                        "matched_in": matched_keyword,
-                        "medicine": brand or generic,
-                        "generic": generic,
-                    })
-
-        merged = dict(base_result)
-        existing_allergy = list(base_result.get("allergy_alerts") or [])
-        existing_cond = list(base_result.get("condition_warnings") or [])
-
-        merged["allergy_alerts"] = existing_allergy + [
-            a for a in extra_allergy_alerts if a not in existing_allergy
-        ]
-        merged["condition_warnings"] = existing_cond + [
-            c for c in extra_condition_warnings if c not in existing_cond
-        ]
-        merged["safety_profiles"] = safety_profiles
-        return merged
-
+    # ---------------------------------------------------------------- report
     def build_report_text(self, prescription_text: str, alt_query: Optional[str] = None) -> str:
-        """Build a clean text summary suitable for display or export."""
+        """Readable text summary suitable for display or export."""
         safety = self.evaluate_patient_safety(prescription_text)
+        patient = safety["patient"]
         lines: List[str] = ["=== RxLens AI Clinical & Price Report ==="]
+        lines.append(f"Patient: {patient['name'] or 'Not recorded'}"
+                     + (f", age {patient['age']}" if patient.get("age") else ""))
+        lines.append(f"Allergies on record: {', '.join(patient['allergies']) or 'none recorded'}")
+        lines.append(f"Conditions on record: {', '.join(patient['conditions']) or 'none recorded'}")
+        lines.append(f"Overall status: {safety.get('overall_label', safety.get('overall_status'))}")
 
-        patient_name = getattr(self.phr, "patient_name", None) or getattr(self.phr, "name", "Patient")
-        lines.append(f"Patient: {patient_name}")
+        lines.append("Medicines checked:")
+        for med in safety.get("consolidated_medications") or []:
+            status = "identified" if med.get("matched") else "NOT identified"
+            lines.append(f"  - {med.get('input')} -> {med.get('generic') or '?'} ({status})")
+
         lines.append(f"DDI Alerts: {len(safety.get('ddi_alerts') or [])}")
-        for alert in safety.get("ddi_alerts") or []:
-            lines.append(f"  - {alert}")
-
+        for a in safety.get("ddi_alerts") or []:
+            lines.append(f"  - [{a['severity']}] {a['pair']}: {a['effect']} {a['recommendation']}")
+        mentions = safety.get("monograph_mentions") or []
+        lines.append(f"Monograph mentions (not graded): {len(mentions)}")
+        for m in mentions:
+            lines.append(f"  - {m['why']} \"{m['excerpt'][:160]}\"")
+        dups = safety.get("duplicate_therapy_alerts") or []
+        lines.append(f"Duplicate Therapy Alerts: {len(dups)}")
+        for d in dups:
+            lines.append(f"  - {d['message']}")
         lines.append(f"Allergy Alerts: {len(safety.get('allergy_alerts') or [])}")
         for a in safety.get("allergy_alerts") or []:
-            lines.append(f"  - {a}")
-
+            lines.append(f"  - [{a['severity']}, {a['certainty']}] {a['message']}")
         lines.append(f"Condition Warnings: {len(safety.get('condition_warnings') or [])}")
         for c in safety.get("condition_warnings") or []:
-            lines.append(f"  - {c}")
+            lines.append(f"  - [{c['severity']}] {c['message']}")
+        for gap in safety.get("information_gaps") or []:
+            lines.append(f"Note: {gap}")
 
         target_alt = alt_query
         if not target_alt:
             meds = safety.get("consolidated_medications") or []
             if meds and isinstance(meds[0], dict):
-                target_alt = meds[0].get("brand") or meds[0].get("input")
-
+                target_alt = meds[0].get("input")
         if target_alt:
             ranked = self.rank_alternatives_by_price(str(target_alt), limit=3)
             lines.append(f"Price-Ranked Alternatives for '{target_alt}':")
+            if not ranked:
+                lines.append("  (no eligible alternative, or the exact product could not be identified)")
             for r in ranked:
+                price = (f"{r['unit_price']} BDT {r['unit_basis']}" if r.get("unit_price") is not None
+                         else "price unavailable")
                 lines.append(
-                    f"  #{r.get('price_rank')} {r.get('brand_name')} ({r.get('strength')}, {r.get('dosage_form')}) - Price: {r.get('numeric_price')}"
+                    f"  #{r.get('price_rank')} {r.get('brand_name')} ({r.get('strength')}, "
+                    f"{r.get('dosage_form')}, {r.get('manufacturer')}) - {price}"
                 )
 
+        lines.append("")
+        lines.append("Disclaimer: " + MEDICAL_DISCLAIMER)
         return "\n".join(lines)
