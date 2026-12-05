@@ -1,83 +1,97 @@
-# RxLens AI — Multimodal Prescription Consolidator & Drug-Drug Interaction (DDI) Checker
+# RxLens AI — Multimodal Prescription Consolidator & Drug-Drug Interaction Checker
 
-**RxLens AI** is a clinical decision-support and medication safety assistant designed to parse multi-line prescriptions, resolve local brand names to generic molecules, detect Drug-Drug Interactions (DDIs), check patient-specific allergies and medical conditions, and recommend cost-effective generic alternatives ranked by price.
+SE-331 Software Engineering Design Capstone · Daffodil International University
 
----
+RxLens AI reads Bangladeshi prescriptions (photo, PDF or typed text), maps local brand names to their generic ingredients, keeps a personal/family health record, screens for drug–drug interactions, duplicate therapy, allergy and condition risks, retrieves supporting monograph evidence (RAG), suggests cheaper **clinically equivalent** products, and exports a PDF summary.
 
-## System Architecture
+> **Medical disclaimer.** RxLens AI is a clinical decision-support and information tool. It does not replace a licensed doctor or pharmacist. The absence of a warning does **not** mean a combination is safe.
 
-```text
-Prescription Text / OCR Input (rxlens_ocr.py)
-        |
-        v
-Brand-to-Generic Resolution & Local Drug Catalog (rxlens_core.py)
-        |
-        v
-Drug-Drug Interaction & Condition/Allergy Engine (rxlens_ddi.py)
-        |
-        v
-Clinical Safety Synthesis & Price-Ranked Alternatives (rxlens_advisor.py)
-        |
-        v
-Personal Health Record (PHR) & Interactive CLI / Report UI (phr_ui.py)
+## Features
+
+- **Accounts & PHR** — registration/login (bcrypt + JWT), self and family profiles, allergies, diagnoses, medications (active/stopped), prescription history, medical report files. Each user sees only their own records.
+- **Prescription OCR with mandatory review** — JPEG/PNG/PDF upload or pasted text → OpenCV preprocessing → Tesseract (offline) or Gemini Vision (optional) → per-line confidence → the user edits/confirms/excludes every line → only confirmed items are analysed.
+- **Brand → generic matching** — exact brand, exact generic, then careful fuzzy matching with confidence; strength and dosage form select the exact product variant.
+- **Safety engine** — curated DDI rules (graded), monograph text mentions (ungraded), duplicate ingredient and same-class duplication, allergy class/cross-reactivity, condition rules and contraindication text. Explicit states: known interaction / monograph mention / no interaction found *in available evidence* / insufficient evidence / unknown medicine.
+- **RAG** — 5,592 chunks of `generic.csv` monographs, MiniLM embeddings in ChromaDB, drug-filtered retrieval, evidence selection, Gemini answers that must cite retrieved excerpts (or extractive answers offline), source links.
+- **Price comparison** — same ingredient + strength + dosage form only, ranked by normalized unit price (per tablet / ml / g / vial).
+- **PDF report** with patient, medicines, findings, evidence, prices, limitations and disclaimer.
+
+## Architecture
+
 ```
-
----
-
-## Project Modules
-
-| Module | Description |
-| :--- | :--- |
-| **`rxlens_core.py`** | Normalizes drug queries and resolves Bangladeshi brand names to active generic ingredients using `medicine.csv` and `generic.csv`. |
-| **`rxlens_ddi.py`** | Evaluates pairwise Drug-Drug Interactions (DDIs), severity levels, clinical effects, and actionable recommendations. |
-| **`rxlens_ocr.py`** | Parses multi-line prescription text (`parse_prescription_lines`) to extract drug names, strengths (`mg`/`ml`), and dosing schedules (`1+0+1`), building clean inputs for DDI checks. |
-| **`rxlens_advisor.py`** | Synthesizes patient profile data (allergies, renal/hepatic conditions, active medications) with DDI findings (`evaluate_patient_safety`), ranks equivalent generic brands in ascending order of price (`rank_alternatives_by_price`), and generates structured clinical & price reports (`build_report_text`). |
-| **`phr_ui.py`** | Manages persistent Personal Health Records (`PHRManager`) and provides an interactive 7-option CLI (`RxLensPHRUI`) for profile setup, medication tracking, medicine lookup, DDI analysis, and full safety/price reporting. |
-| **`test_rxlens.py`** | End-to-end automated verification suite covering brand resolution, multi-line prescription parsing, DDI/condition warnings, price-ranked alternatives, and edge cases. |
-
----
-
-## Setup & Running Instructions
-
-### 1. Clone the Repository & Install Dependencies
-```bash
-git clone [https://github.com/imtiaz-techie/multimodal-ddi-checker.git](https://github.com/imtiaz-techie/multimodal-ddi-checker.git)
-cd multimodal-ddi-checker
-pip install rapidfuzz
+frontend/ (React + Vite)  ──/api──►  backend/app (FastAPI)
+                                       ├─ api/routes      HTTP endpoints
+                                       ├─ services        OCR, RAG, safety, PDF, Gemini, storage
+                                       ├─ repositories    data access
+                                       ├─ models/schemas  SQLAlchemy + Pydantic
+                                       └─ uses the original engine modules:
+rxlens_core.py      catalog, product resolution, alternatives, prices
+rxlens_ddi.py       consolidation + safety engine
+rxlens_ocr.py       OCR + prescription line parser
+rxlens_text.py      shared normalization (strength, forms, salts, prices, HTML)
+rxlens_knowledge.py curated rules, allergy classes, disclaimer
+rxlens_advisor.py   report helper used by the CLI
+phr_ui.py           original command-line interface (still works)
+medicine.csv/ generic.csv/   bundled datasets
 ```
+Database: PostgreSQL (Docker) or SQLite (local default), migrations with Alembic. Vector store: ChromaDB (embedded).
 
-### 2. Run Automated End-to-End Tests
-```bash
-python test_rxlens.py
+## Quick start
+
+- **Without Docker (Windows):** see [SETUP_GUIDE.md](SETUP_GUIDE.md). Short version:
+  ```powershell
+  uv venv --python 3.12 .venv
+  uv pip install --python .venv\Scripts\python.exe -r backend\requirements-dev.txt
+  .venv\Scripts\python -m backend.app.cli init-db
+  .venv\Scripts\python -m backend.app.cli ingest-rag
+  .venv\Scripts\python -m uvicorn backend.app.main:app --reload      # terminal 1
+  cd frontend; npm install; npm run dev                              # terminal 2 → http://localhost:5173
+  ```
+- **With Docker:** see [DOCKER_GUIDE.md](DOCKER_GUIDE.md): copy `.env.example` to `.env`, set `SECRET_KEY` and `POSTGRES_PASSWORD`, run `docker compose up -d --build`, open http://localhost:8080.
+
+## Configuration
+
+All settings are environment variables — see [.env.example](.env.example). `GEMINI_API_KEY` is optional; without it the app runs fully offline.
+
+## Tests
+
+```powershell
+.venv\Scripts\python -m pytest       # 73 tests (engine, regressions, API, OCR, RAG)
+cd frontend; npm test                # 11 tests
 ```
+Results: [TEST_REPORT.md](TEST_REPORT.md).
 
-### 3. Run a Quick Programmatic Clinical & Price Report Demo
-```python
-import phr_ui
+## Documentation
 
-ui = phr_ui.RxLensPHRUI("medicine.csv/medicine.csv", "generic.csv/generic.csv")
-ui.phr.set_patient_profile("Demo Patient", 42, ["penicillin"], ["kidney"])
-ui.phr.add_medication("Warfarin", "5mg", "0+0+1")
+| File | Content |
+|---|---|
+| [PROJECT_AUDIT_REPORT.md](PROJECT_AUDIT_REPORT.md) | Original audit (before changes) + status after repair |
+| [PROPOSAL_COMPLIANCE_MATRIX.md](PROPOSAL_COMPLIANCE_MATRIX.md) | Requirement-by-requirement status |
+| [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) | Every bug fix and feature, with tests |
+| [PROJECT_CHANGELOG.md](PROJECT_CHANGELOG.md) | Version history |
+| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Local setup on Windows |
+| [DOCKER_GUIDE.md](DOCKER_GUIDE.md) | Docker basics and deployment |
+| [TEST_REPORT.md](TEST_REPORT.md) | Test results |
 
-report = ui.get_advisor_report(
-    prescription_text="Ibuprofen 400mg\nSeclo 20mg",
-    alt_query="Napa 500mg",
-)
-print(report)
+## Known limitations
+
+- Graded DDI rules cover only 7 curated pairs; other interactions appear as ungraded monograph mentions. A licensed, graded DDI database is needed for broad coverage.
+- Handwriting recognition depends on Gemini Vision (not tested live in this repository).
+- Prices are a snapshot of the bundled dataset.
+- Docker configuration has not yet been built on a machine with Docker.
+
+## Command-line interface (original)
+
+```powershell
+.venv\Scripts\python phr_ui.py
 ```
-
-### 4. Launch Interactive CLI
-```python
-import phr_ui
-
-ui = phr_ui.RxLensPHRUI("medicine.csv/medicine.csv", "generic.csv/generic.csv")
-ui.run_cli()
-```
-
----
 
 ## Team Contributions
 
-- **Mohammad Shah Imtiaz (`imtiaz-techie`)** — Clinical & Price Synthesis Layer (`rxlens_advisor.py`), core verification framework (`test_rxlens.py`), repository architecture, and branch/PR integration.
-- **Kakoli** — Prescription Line Parsing & OCR Preprocessing (`rxlens_ocr.py`) and expanded end-to-end test coverage (`test_rxlens.py`).
-- **Tasnim (`tasnim501`)** — Personal Health Record (`PHRManager`), interactive CLI (`phr_ui.py`), and `RxLensAdvisor` report UI integration.
+- **Mohammad Shah Imtiaz (`imtiaz-techie`)** — Clinical & Price Synthesis Layer (`rxlens_advisor.py`), brand-to-generic catalog and safety engine (`rxlens_core.py`, `rxlens_ddi.py`, `rxlens_text.py`, `rxlens_knowledge.py`), RAG evidence pipeline, safety-check and PDF report services, Docker deployment, documentation, repository architecture and branch/PR integration.
+- **Kakoli (`kakoli01`)** — Prescription Line Parsing & OCR Preprocessing (`rxlens_ocr.py`), prescription upload / OCR review workflow in the backend, and the automated test suites (`test_rxlens.py`, `tests/`, `backend/tests/`).
+- **Tasnim (`tasnim501`)** — Personal Health Record (`PHRManager`), interactive CLI (`phr_ui.py`), backend foundation (database models, authentication, patient health-record API) and the React web frontend.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
