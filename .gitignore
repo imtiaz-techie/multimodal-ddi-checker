@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# RxLens runtime data (patient records, uploads, vector store) - never commit
+data/
+backend/data/
+*.db
+*.sqlite3
+phr_records.json
+node_modules/
+frontend/dist/

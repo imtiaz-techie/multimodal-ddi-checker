@@ -1,0 +1,122 @@
+# RxLens AI — Implementation Log
+
+Each entry: **feature/bug · previous behaviour · problem · files · new implementation · testing · result.**
+Dates: all work done 2026-12-01. Git commits: `af7c6c3` (original checkpoint) → `fcc509d` (P0 fixes) → `7e2d9dd` (backend) → `60c8d1f` (frontend + E2E fixes) → docs/Docker commit.
+
+---
+
+## Phase 0 — Safety checkpoint
+
+| | |
+|---|---|
+| Previous behaviour | Folder was a ZIP download, not a git repository. No remote. |
+| Action | Created `backup-original-2026-12-01.zip` in the parent folder, ran `git init`, committed the untouched original as `af7c6c3`. No remote added, nothing pushed. |
+| Environment | Installed Python 3.12.13 with `uv` (user-level, no admin). Project venv: `.venv`. Tesseract 5.4 was already installed at `C:\Program Files\Tesseract-OCR` (not on PATH; the code now finds it automatically). |
+
+---
+
+## P0 — Confirmed safety bugs
+
+### BUG-01 Brand + strength matching
+- **Previous:** `match_brand()` scored the whole query (`"Seclo 20mg"`) against brand names with `fuzz.WRatio`, whose partial matching preferred the short brand `Eclo`.
+- **Problem:** `Seclo 20mg` (omeprazole) matched **clobetasol ointment**; alternatives for omeprazole were ointments.
+- **Files:** `rxlens_text.py` (new: `parse_medicine_query`, `normalize_strength`), `rxlens_core.py` (`resolve_product`).
+- **New:** the query is split into name / strength / dosage-form hint first. Order: exact brand → exact generic → fuzzy (`fuzz.ratio`, ≥ 85 % and ≥ 4 points ahead of any *different* drug, never for names < 4 letters). Fuzzy results always carry `needs_review=True`; weaker hits are returned only as suggestions. Every result has a `confidence` and `reasons`.
+- **Testing:** `tests/test_bug_regressions.py::test_bug01_*` (3 tests).
+- **Result:** pass. `Seclo 20mg` → Seclo 20 mg Capsule (Delayed Release), omeprazole.
+
+### BUG-02 Wrong product variant (first CSV row)
+- **Previous:** both resolvers took `matched_rows.iloc[0]`.
+- **Problem:** `Seclo` always meant the IV injection (first row); strength/form ignored.
+- **Files:** `rxlens_core.py` (`_select_variant`).
+- **New:** variants are filtered by normalized strength, then dosage-form family. A product is "resolved" only if exactly one (ingredients, strength, form) variant remains. If strength is given but form is not and exactly one tablet/capsule exists, it is chosen **and flagged** ("assumed Tablet — please confirm"). Otherwise the variant list is returned for the user to choose. A strength that does not exist is reported, not ignored.
+- **Testing:** `test_bug02_*` (3 tests).
+- **Result:** pass.
+
+### BUG-03 Duplicate paracetamol hidden
+- **Previous:** `consolidate_medications()` de-duplicated by generic name, silently dropping `Ace`.
+- **Files:** `rxlens_ddi.py` (`consolidate_medications`, `_duplicate_alerts`), `rxlens_text.split_ingredients`.
+- **New:** every input is kept (with `entry_id` and `source`). Combination generics are split into base ingredients (salts removed: "Warfarin Sodium" → warfarin). Two alert types: *same active ingredient* (lists every medicine and which are combination products) and *same drug class* (e.g. two NSAIDs).
+- **Testing:** `test_bug03_*` (2 tests).
+- **Result:** pass — `Napa + Ace + Napa Extra` → "3 entries contain paracetamol".
+
+### BUG-04 Penicillin allergy missed amoxicillin
+- **Previous:** substring match of allergy text against brand/generic text.
+- **Files:** `rxlens_knowledge.py` (new `ALLERGY_CLASSES`), `rxlens_ddi._allergy_alerts`.
+- **New:** a structured table of 8 classes (penicillins, cephalosporins, carbapenems, sulfonamides, NSAIDs, macrolides, quinolones, tetracyclines). Match types: `direct_ingredient`, `drug_class`, `same_class_as_allergen`, `possible_cross_reactivity` (certainty "uncertain", Moderate), `dataset_drug_class`. Each alert names its source. The table is not exhaustive and the docs say so.
+- **Why not the dataset's drug class only:** `generic.csv` classes are inconsistent (ibuprofen = "Drugs for Osteoarthritis", ampicillin = blank).
+- **Testing:** `test_bug04_*` (3 tests, including no false alert for paracetamol).
+- **Result:** pass.
+
+### BUG-05 Unknown medicine treated as safe
+- **Previous:** `has_risk: False` for `["xyzzy", "Napa"]`.
+- **Files:** `rxlens_ddi.check_interactions`.
+- **New:** per-pair and overall states: `KNOWN_INTERACTION`, `MONOGRAPH_MENTION`, `NO_INTERACTION_FOUND_IN_AVAILABLE_EVIDENCE` (labelled "not a confirmation of safety"), `INSUFFICIENT_EVIDENCE`, `UNKNOWN_MEDICINE`; plus `requires_professional_verification: true`, `is_confirmed_safe: false` always, `unknown_medicines`, and `information_gaps` (e.g. "No allergies are recorded").
+- **Testing:** `test_bug05_*` (2 tests).
+- **Result:** pass.
+
+### BUG-06 Price per pack instead of per unit
+- **Previous:** price taken from `Package Size` (pack total). 7,779 rows had no price.
+- **Files:** `rxlens_text.parse_package_prices`, `rxlens_core` (price columns, `get_alternatives`).
+- **New:** prices parsed from `package container`: unit price, pack price, bottle/tube/vial/ampoule/dose prices; normalized to per unit / per ml / per g / per vial / per dose. Alternatives are ranked only against the same basis; others are listed as "not directly comparable"; missing prices stay "unavailable". Original package price shown separately.
+- **Coverage:** priced rows 13,935 → 21,606 of 21,714 (99.5 %). Remaining 108 are "Price Unavailable", "Not for sale" or kits.
+- **Testing:** `test_bug06_*` (4 tests).
+- **Result:** pass. Napa 500 mg: ৳1.20/unit (pack ৳612 shown separately).
+
+### BUG-07 Advisor used non-existent PHR attributes
+- **Previous:** read `self.phr.allergies`, `.conditions`, `.patient_name` → always empty / "Patient".
+- **Files:** `rxlens_advisor.py`.
+- **New:** reads `phr.data["patient"]`; screening is done once in the DDI engine with real data; report shows patient, allergies, conditions, all alert types and the disclaimer.
+- **Testing:** `test_bug07_advisor_uses_real_patient_profile`.
+- **Result:** pass.
+
+### BUG-08 CLI lookup called missing methods
+- **Previous:** `engine.get_generic_info` / `engine.get_alternatives` did not exist; guarded by `callable(getattr(...))`, so option 4 always returned nothing.
+- **Files:** `phr_ui.lookup_medicine`, `rxlens_core` (`get_monograph`, `get_alternatives`).
+- **Testing:** `test_bug08_lookup_medicine_returns_real_data`. **Result:** pass.
+- Also fixed: CLI menu printed option 6 before 4; added `if __name__ == "__main__"` entry point.
+
+### BUG-09 Dataset paths
+- **Previous:** defaults `"medicine.csv"` pointed to a *folder*; worked only from one directory.
+- **Files:** `rxlens_core.resolve_dataset_path`, `phr_ui.py` (PHR file now `<project>/data/phr_records.json`).
+- **Testing:** `test_bug09_*` (runs the engine from a temp directory; accepts old folder-style paths). **Result:** pass.
+
+### BUG-10 Metformin + isopropyl alcohol false positive
+- **Previous:** rule matching used substrings (`"alcohol" in "isopropyl alcohol"`).
+- **Files:** `rxlens_ddi._rule_alerts`, `rxlens_text.route_for_form`.
+- **New:** rules match exact base ingredients only. When a near-miss is skipped, a `rule_notes` entry explains why ("different substance… an antiseptic, not a drink"). Rules are also not applied to local/topical products, with a note. Typing `alcohol` still triggers the metformin rule.
+- **Testing:** `test_bug10_*` (2 tests). **Result:** pass.
+
+### BUG-11 Prescription parsing noise
+- **Previous:** `"Napa x"`, `"Adv: drink water"` as a medicine, `"Ace Plus 1 tab"`.
+- **Files:** `rxlens_ocr.py` (`parse_line`, `analyze_prescription_text`).
+- **New:** extracts duration (`x 7 days`), frequency (`1+0+1`, `bd`, `tds`), dose (`1 tab`), timing (`after meal`) before reading the name. Lines are classified `medicine`, `candidate`, `uncertain` (kept for review) or `ignored` (headers / advice). Each line gets a confidence score and reasons.
+- **Testing:** `test_bug11_*` (2 tests). **Result:** pass.
+
+### BUG-12 (found during end-to-end testing) OCR misread frequency
+- **Previous:** Tesseract read `1+0+1` as `4+0+1` on a generated JPEG; the line was not flagged.
+- **New:** any schedule with > 2 units at one time is flagged for review.
+- **Testing:** `test_implausible_frequency_flagged_for_review`. **Result:** pass.
+
+### BUG-13 (found during end-to-end testing) Timestamps 6 hours off
+- **Previous:** SQLite drops time zones; UTC times came back naive and were read as Bangladesh time (PDF showed run 14:22 vs generated 20:22).
+- **Files:** `backend/app/models/__init__.py` (`UTCDateTime` type).
+- **Testing:** `test_timestamps_are_utc_aware`. **Result:** pass.
+
+---
+
+## P1 — New features
+
+| Feature | Files | Testing | Result |
+|---|---|---|---|
+| FastAPI backend (routers, schemas, services, repositories, logging, error handling, security headers) | `backend/app/**` | `backend/tests/*` | pass |
+| PostgreSQL / SQLite via SQLAlchemy 2 + Alembic migration `0001` | `backend/app/models`, `backend/alembic/` | migration up/down test; full API suite on PostgreSQL 16.2 | pass |
+| Auth: bcrypt, JWT, logout revocation, login rate limit, timing-safe unknown email | `core/security.py`, `api/routes/auth.py`, `api/deps.py` | `test_auth.py` (10) | pass |
+| PHR: self + family profiles, allergies, diagnoses, medications (stop/restart), medical report files, per-user isolation | `api/routes/patients.py` | `test_patients.py` (9) | pass |
+| Prescription workflow: upload JPEG/PNG/PDF or text → OCR → items with confidence → review/edit/add → confirm → medications | `api/routes/prescriptions.py`, `services/ocr_service.py`, `rxlens_ocr.py` | `test_prescriptions.py` (11, real Tesseract) | pass |
+| Gemini Vision OCR + Gemini grounded generation (optional, env key) with fallbacks | `services/gemini_client.py` | mocked tests only | pass (live API **not** tested — no key) |
+| RAG: 5,592 chunks from `generic.csv`, MiniLM embeddings, ChromaDB, filtered retrieval, evidence selection, citation-validated generation | `services/rag_service.py`, `cli.py` | `test_rag.py` (8) | pass |
+| Safety check orchestration + history | `services/safety_service.py`, `api/routes/safety.py` | `test_safety_api.py` (8) | pass |
+| PDF report (ReportLab) | `services/report_service.py` | E2E + API tests; PDF inspected | pass |
+| React frontend (8 pages) | `frontend/src/**` | Vitest (11) + production build | pass |
+| Docker (backend, frontend, PostgreSQL, volumes, health checks) | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` | YAML/shell validated; Linux wheels resolved | **not built — Docker not installed** |

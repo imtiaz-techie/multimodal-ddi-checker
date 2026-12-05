@@ -1,0 +1,16 @@
+# Keep secrets, local data and heavy folders out of the backend build context
+.git
+.env
+.env.*
+!.env.example
+.venv
+venv
+data
+**/__pycache__
+**/*.pyc
+.pytest_cache
+frontend
+notebooks
+*.db
+*.sqlite3
+.vscode

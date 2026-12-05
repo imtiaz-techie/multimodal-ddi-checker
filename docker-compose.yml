@@ -1,0 +1,63 @@
+# RxLens AI - full stack
+#   docker compose up -d --build      then open http://localhost:8080
+# Services: db (PostgreSQL), backend (FastAPI + OCR + RAG), frontend (nginx + React)
+# Secrets come from the .env file (copy .env.example to .env first).
+# The vector database (ChromaDB) runs embedded inside the backend; its files live
+# in the "chroma" volume, so no separate vector-database container is needed.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rxlens
+      POSTGRES_USER: rxlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rxlens -d rxlens"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # no "ports": the database is reachable only from inside the Docker network
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://rxlens:${POSTGRES_PASSWORD}@db:5432/rxlens
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      OCR_ENGINE: ${OCR_ENGINE:-auto}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - uploads:/data/uploads
+      - chroma:/data/chroma
+    ports:
+      - "127.0.0.1:8000:8000"   # API docs at http://localhost:8000/docs (this computer only)
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:     # PostgreSQL data (users, PHR, prescriptions, safety checks)
+  uploads:    # uploaded prescription images / PDFs and medical reports
+  chroma:     # RAG vector index
