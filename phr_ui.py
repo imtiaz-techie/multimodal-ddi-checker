@@ -1,16 +1,27 @@
+"""Personal Health Record (JSON file) + interactive command-line interface.
+
+Run from the project folder:   python phr_ui.py
+The web application (backend/ + frontend/) is the main interface; this CLI is kept
+as a lightweight offline tool and for teaching/debugging.
+"""
+
 import json
+import os
 from pathlib import Path
 from typing import Any
 
-from rxlens_core import RxLensMedicineEngine
+from rxlens_core import PROJECT_ROOT, RxLensMedicineEngine
 from rxlens_ddi import RxLensDDIEngine
+
+# Default PHR file lives in <project>/data/, not in whatever folder the terminal is in.
+DEFAULT_PHR_PATH = Path(os.environ.get("RXLENS_PHR_PATH", PROJECT_ROOT / "data" / "phr_records.json"))
 
 
 class PHRManager:
     """Simple Personal Health Record (PHR) store backed by a local JSON file."""
 
-    def __init__(self, storage_path: str = "phr_records.json") -> None:
-        self.storage_path = Path(storage_path)
+    def __init__(self, storage_path: str | Path | None = None) -> None:
+        self.storage_path = Path(storage_path) if storage_path else DEFAULT_PHR_PATH
         self.data = self._load()
 
     def _default_data(self) -> dict[str, Any]:
@@ -35,6 +46,7 @@ class PHRManager:
     def save(self) -> None:
         if not isinstance(self.data, dict):
             self.data = self._default_data()
+        self.storage_path.parent.mkdir(parents=True, exist_ok=True)
         with self.storage_path.open("w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=2, ensure_ascii=False)
 
@@ -85,6 +97,23 @@ class PHRManager:
             self.save()
         return meds
 
+    def update_medication(
+        self, medicine_name: str, dosage: str | None = None, schedule: str | None = None
+    ) -> list[dict[str, str]]:
+        """Edit dosage / schedule of an existing medication (matched case-insensitively)."""
+        if not isinstance(self.data, dict):
+            self.data = self._default_data()
+        target = (medicine_name or "").strip().lower()
+        for med in self.data.get("medications") or []:
+            if isinstance(med, dict) and str(med.get("medicine", "")).lower() == target:
+                if dosage is not None:
+                    med["dosage"] = dosage.strip()
+                if schedule is not None:
+                    med["schedule"] = schedule.strip()
+                self.save()
+                break
+        return self.data.get("medications") or []
+
     def remove_medication(self, medicine_name: str) -> list[dict[str, str]]:
         if not isinstance(self.data, dict):
             self.data = self._default_data()
@@ -108,39 +137,42 @@ class RxLensPHRUI:
 
     def __init__(
         self,
-        medicine_csv_path: str = "medicine.csv",
-        generic_csv_path: str = "generic.csv",
+        medicine_csv_path: str | None = None,
+        generic_csv_path: str | None = None,
+        phr_path: str | Path | None = None,
+        engine: RxLensMedicineEngine | None = None,
     ) -> None:
-        self.engine = RxLensMedicineEngine(
+        # None -> <project>/medicine.csv/medicine.csv (see rxlens_core.resolve_dataset_path)
+        self.engine = engine or RxLensMedicineEngine(
             medicine_csv_path=medicine_csv_path,
             generic_csv_path=generic_csv_path,
         )
         self.ddi_engine = RxLensDDIEngine(core_engine=self.engine)
-        self.phr = PHRManager()
+        self.phr = PHRManager(phr_path)
 
     def lookup_medicine(self, query: str) -> dict[str, Any]:
-        resolved = self.ddi_engine.resolve_medicine(query) or {}
-        generic_key = resolved.get("generic") if isinstance(resolved, dict) else None
-        generic_info = None
-        if generic_key and callable(getattr(self.engine, "get_generic_info", None)):
-            try:
-                generic_info = self.engine.get_generic_info(generic_key)
-            except Exception:
-                generic_info = None
+        """Resolve a medicine, show its monograph summary and eligible cheaper alternatives.
 
-        alternatives = []
-        if isinstance(resolved, dict) and resolved.get("matched") and callable(
-            getattr(self.engine, "get_alternatives", None)
-        ):
-            try:
-                alternatives = self.engine.get_alternatives(query)
-            except Exception:
-                alternatives = []
-
+        (The previous version called engine.get_generic_info / engine.get_alternatives,
+        which did not exist, so it always returned empty results.)
+        """
+        resolved = self.ddi_engine.resolve_medicine(query)
+        monographs = {}
+        if resolved.get("matched"):
+            for ingredient in resolved.get("ingredients") or []:
+                mono = self.engine.get_monograph(ingredient)
+                monographs[ingredient] = None if mono is None else {
+                    "generic_name": mono["generic_name"],
+                    "drug_class": mono["drug_class"],
+                    "monograph_link": mono["monograph_link"],
+                    "interaction": mono["sections"]["interaction"][:400],
+                    "contraindications": mono["sections"]["contraindications"][:400],
+                }
+        alternatives = self.engine.get_alternatives(query, limit=5)
         return {
             "query": query,
-            "resolved": resolved,
-            "generic_info": generic_info,
+            "resolved": {k: v for k, v in resolved.items() if k != "raw"},
+            "generic_info": monographs,
             "alternatives": alternatives,
         }
 
@@ -149,7 +181,7 @@ class RxLensPHRUI:
         patient = phr_data.get("patient") if isinstance(phr_data.get("patient"), dict) else {}
         raw_meds = phr_data.get("medications") if isinstance(phr_data.get("medications"), list) else []
         phr_meds = [
-            m.get("medicine", "")
+            " ".join(p for p in (m.get("medicine", ""), m.get("dosage", "")) if p)
             for m in raw_meds
             if isinstance(m, dict) and m.get("medicine")
         ]
@@ -159,6 +191,7 @@ class RxLensPHRUI:
             prescription_text=prescription_text or "",
             allergies=patient.get("allergies") or [],
             conditions=patient.get("conditions") or [],
+            sources=["phr"] * len(phr_meds),
         )
         if not isinstance(report, dict):
             return {
@@ -182,9 +215,9 @@ class RxLensPHRUI:
             print("\n1. Set Patient Profile")
             print("2. Add Medication to PHR")
             print("3. View PHR Summary")
-            print("6. Full Safety & Price-Ranked Report")
             print("4. Lookup Medicine Info & Alternatives")
             print("5. Consolidate Prescription & Check DDI")
+            print("6. Full Safety & Price-Ranked Report")
             print("7. Exit")
             choice = input("Choose an option (1-7): ").strip()
 
@@ -221,3 +254,7 @@ class RxLensPHRUI:
                 break
             else:
                 print("Invalid option. Please enter 1 to 7.")
+
+
+if __name__ == "__main__":
+    RxLensPHRUI().run_cli()
