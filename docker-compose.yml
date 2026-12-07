@@ -35,7 +35,7 @@ services:
       DATABASE_URL: postgresql+psycopg://rxlens:${POSTGRES_PASSWORD}@db:5432/rxlens
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
       OCR_ENGINE: ${OCR_ENGINE:-auto}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
