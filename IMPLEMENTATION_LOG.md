@@ -120,3 +120,28 @@ Dates: all work done 2026-12-01. Git commits: `af7c6c3` (original checkpoint) �
 | PDF report (ReportLab) | `services/report_service.py` | E2E + API tests; PDF inspected | pass |
 | React frontend (8 pages) | `frontend/src/**` | Vitest (11) + production build | pass |
 | Docker (backend, frontend, PostgreSQL, volumes, health checks) | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` | YAML/shell validated; Linux wheels resolved | **not built — Docker not installed** |
+
+---
+
+## Phase 2 — Fixes from real prescriptions, live Gemini and Docker (2026-12-05 – 2026-12-07)
+
+Found by uploading two real handwritten prescriptions, running Gemini live and running the Docker stack. Each fix has a regression test (`tests/test_bug_regressions.py`, `backend/tests/*`).
+
+| # | Bug / feature | Previous behaviour | Files | New behaviour | Test | Result |
+|---|---|---|---|---|---|---|
+| BUG-14 | Prescription counted twice | Active meds copied from a confirmed prescription were analysed again when that prescription was also selected → false duplicate-therapy alerts | `services/safety_service.py` | Active meds from the selected prescription are skipped | `test_confirmed_prescription_not_counted_twice` | pass |
+| BUG-15 | Letterhead read as medicines | Hospital name, degrees ("Fellow Member", "MBBS, FCPS (Medicine) BD") became "uncertain medicine" lines; "BD" looked like twice-daily | `rxlens_ocr.py` | Letterhead words and strong header markers (degrees, Dr., Name/Age/Date) are ignored | `test_letterhead_lines_are_ignored`, `test_real_prescription_lines` | pass |
+| BUG-16 | Hyphenated brands not matched | "Cardizem SR", "Zif CI" did not match "Cardizem-SR", "Zif-CI" | `rxlens_text.normalize_brand` | Hyphen and space treated the same | `test_hyphenated_brand_matches_spaced_spelling` | pass |
+| BUG-17 | Bangla text in prescriptions | "চলবে" not a duration; Gemini's "১+০+১/প্রতিদিন" stuck to the medicine name | `rxlens_ocr.py` | Bangla digits converted; Bangla words kept as instructions; "চলবে" = continue | `test_gemini_bangla_output_parsed` | pass |
+| BUG-18 | Fuzzy match ignored strength | "prosen 50mg" matched **Rosen** (a contraceptive, no 50 mg product) instead of Prosan (losartan 50 mg) | `rxlens_core.resolve_product` | Candidates that exist in the written strength are ranked first; still flagged for review | `test_gemini_bangla_output_parsed` | pass |
+| BUG-19 | "Save as typed" stored the guess | Confirming an uncertain name saved the fuzzy guess as the medicine | `api/routes/patients.py` | Stored exactly as typed, `unverified` | `test_misspelled_medication_needs_confirmation` | pass |
+| BUG-20 | Gemini model retired | `gemini-2.5-flash` returns 404 for new API users → silent Tesseract fallback | `core/config.py`, `.env.example`, `docker-compose.yml` | Default `gemini-3.5-flash` (best of the models tested on the real prescription) | live check | pass |
+| BUG-21 | OCR confidence lost on fallback | `tesseract (fallback)` items had no OCR % | `services/ocr_service.py` | Confidence kept for any Tesseract run | existing OCR tests | pass |
+| BUG-22 | "after/before eat", double strengths | "Pantonix 40mg Before eat" kept the instruction in the name; "500mg/750mg" left 750mg in the name | `rxlens_ocr.py` | Both separated; two strengths require review | `test_gemini_after_eat_and_double_strength` | pass |
+| BUG-23 | Same prescription confirmed twice | Uploading the same prescription again duplicated every active medication | `api/routes/prescriptions.py`, `PrescriptionReviewPage.jsx` | Confirm returns 409 with overlaps; user chooses *Skip* or *Add anyway* | `test_confirm_warns_when_medicine_already_active` | pass |
+| BUG-24 | Misleading AI label | An AI refusal ("insufficient evidence") was labelled "AI-generated summary"; RAG question did not state drug class | `services/rag_service.py`, `services/safety_service.py` | Label only on real AI answers; class (e.g. NSAID) stated in the question | full suite | pass |
+| BUG-25 | No Gemini timeout | A slow Gemini call could hang an upload forever | `services/gemini_client.py` | 60 s timeout, then fallback | Docker E2E | pass |
+| BUG-26 | Upload froze the whole server | Async upload route ran OCR / Gemini on the event loop; health check timed out | `api/routes/prescriptions.py` | OCR runs in a worker thread | Docker E2E | pass |
+| FEAT | Instructions on review page | Parsed instructions ("after meal", "প্রতিদিন") were saved but not shown | `PrescriptionReviewPage.jsx`, `schemas` | Editable "Instructions" column | frontend build + tests | pass |
+| FEAT | Faster Docker rebuilds | Any code change rebuilt the RAG index (~10 min) | `backend/Dockerfile` | Index built in its own stage from only the files it depends on | Docker rebuild | pass |
+| VERIFY | Docker | Not built (Docker missing) | — | Docker Desktop 29.10.1: build, health checks, full workflow, persistence after `down`/`up` | manual E2E | pass |

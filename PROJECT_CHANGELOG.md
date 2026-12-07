@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.1] — 2026-12-07
+
+### Fixed (found with real handwritten prescriptions, live Gemini and Docker)
+- Letterhead lines (hospital, degrees, Name/Age/Date) no longer offered as medicines.
+- Hyphenated brand names (Cardizem-SR, Zif-CI) match spaced spellings.
+- Bangla digits and words in prescriptions (১+০+১, প্রতিদিন, চলবে) handled.
+- Written strength now guides fuzzy matching (prosen 50mg → Prosan, not the contraceptive Rosen).
+- "after/before eat" instructions and double strengths (500mg/750mg) separated from the name.
+- A confirmed prescription is no longer analysed twice; confirming the same medicines again asks first.
+- "Save as typed" keeps the typed name unverified instead of the fuzzy guess.
+- Default Gemini model `gemini-3.5-flash` (2.5-flash closed to new users); 60 s timeout with fallback.
+- Upload OCR no longer blocks the server; AI label shown only for real AI answers.
+
+### Added
+- Editable "Instructions" column on the prescription review page.
+- Separate Docker build stage for the RAG index (code changes rebuild in seconds).
+
+### Verified
+- Docker stack (build, health, full workflow, persistence), live Gemini Vision on handwriting, browser walkthrough. Proposal compliance 17/18.
+
 ## [1.0.0] — 2026-12-01
 
 ### Fixed (patient safety)
