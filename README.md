@@ -1,4 +1,4 @@
-# RxLens AI — Multimodal Prescription Consolidator & Drug-Drug Interaction Checker
+# RxLens AI — Image- and Text-Based Prescription Consolidator and Drug-Drug Interaction Checker
 
 SE-331 Software Engineering Design Capstone · Daffodil International University
 
