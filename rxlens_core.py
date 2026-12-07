@@ -278,13 +278,38 @@ class RxLensMedicineEngine:
                 result["reasons"].append(f"'{name}' is too short to guess safely; please check the spelling.")
                 return result
             hits = self._fuzzy(name_key)
+            # If a strength was written, candidates that actually exist in that strength come
+            # first ("prosen 50mg" -> Prosan 50 mg, not Rosen, which has no 50 mg product).
+            q_strength = parsed.get("strength")
+            if q_strength:
+                s_key = normalize_strength(q_strength)
+                s_nums = strength_numbers(q_strength)
+
+                def has_strength(choice: str, kind: str) -> bool:
+                    for i in self._rows_for(choice, kind):
+                        row_s = str(self.med_df.at[i, "strength"])
+                        if self.med_df.at[i, "strength_key"] == s_key or strength_numbers(row_s)[:len(s_nums)] == s_nums:
+                            return True
+                    return False
+
+                corroborated = [h for h in hits if h[1] >= FUZZY_SUGGEST and has_strength(h[0], h[2])]
+            else:
+                corroborated = []
+            # Candidates that exist in the written strength are ranked first and need a
+            # slightly lower similarity (80 %), because the strength confirms them.
+            # Only other candidates in that strength count as rivals.
+            if corroborated:
+                hits = corroborated
+                accept_at = FUZZY_ACCEPT - 5
+            else:
+                accept_at = FUZZY_ACCEPT
             suggestions = []
             for choice, s, k in hits:
                 if s >= FUZZY_SUGGEST:
                     suggestions.append({"name": choice, "kind": k, "score": round(s, 1),
                                         "generic": self._generic_display.get(self._generic_of(choice, k))})
             result["candidates"] = suggestions[:5]
-            if hits and hits[0][1] >= FUZZY_ACCEPT:
+            if hits and hits[0][1] >= accept_at:
                 top_choice, top_score, top_kind = hits[0]
                 top_generic = self._generic_of(top_choice, top_kind)
                 rival = next((h for h in hits[1:] if self._generic_of(h[0], h[2]) != top_generic), None)

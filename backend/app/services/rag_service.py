@@ -273,8 +273,13 @@ class ClinicalRAG:
 
     def explain_pair(self, ingredient_a: str, ingredient_b: str,
                      search_terms_b: list[str] | None = None,
-                     search_terms_a: list[str] | None = None) -> dict[str, Any]:
-        """Retrieve monograph evidence about A + B and produce a grounded explanation."""
+                     search_terms_a: list[str] | None = None,
+                     class_labels: dict[str, str] | None = None) -> dict[str, Any]:
+        """Retrieve monograph evidence about A + B and produce a grounded explanation.
+
+        class_labels (e.g. {"nabumetone": "an NSAID"}) come from the curated class table and
+        are stated in the question, so an excerpt that names the class ("NSAIDs") can be used.
+        """
         result_base = {"ingredients": [ingredient_a, ingredient_b]}
         if not self.is_ready():
             return {**result_base, "status": "rag_index_not_built", "mode": None,
@@ -295,7 +300,13 @@ class ClinicalRAG:
                     "answer": (f"No monograph text in the bundled data mentions {ingredient_a} together "
                                f"with {ingredient_b}. This is NOT evidence that the combination is safe."),
                     "citations": [], "retrieved": len(hits)}
-        question = f"What do the monographs say about using {ingredient_a} with {ingredient_b}?"
+        labels = class_labels or {}
+
+        def named(ing: str) -> str:
+            return f"{ing} ({labels[ing]})" if ing in labels else ing
+
+        question = (f"What do the monographs say about using {named(ingredient_a)} "
+                    f"with {named(ingredient_b)}?")
         out = self._generate(question, relevant[:4], terms_a + terms_b)
         return {**result_base, **out}
 

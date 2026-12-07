@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from backend.app.models import Allergy, Condition, Medication, Patient, Prescription, SafetyCheck
 from backend.app.services.engine import get_core, get_ddi
 from backend.app.services.rag_service import get_rag
-from rxlens_ddi import _search_terms
+from rxlens_ddi import _class_of, _search_terms
+from rxlens_knowledge import ALLERGY_CLASSES
 
 MAX_EXPLANATIONS = 6
 
@@ -41,6 +42,10 @@ def collect_inputs(db: Session, patient: Patient, include_active: bool, prescrip
         meds = db.scalars(select(Medication).where(Medication.patient_id == patient.id,
                                                    Medication.status == "active")).all()
         for m in meds:
+            # Confirming a prescription copies its items into the medication list.
+            # If that same prescription is also selected, count each item only once.
+            if prescription_id is not None and m.prescription_id == prescription_id:
+                continue
             queries.append(_query_for(m.brand or m.name, m.strength, None))
             sources.append("active_medication")
     if prescription_id is not None:
@@ -80,9 +85,13 @@ def _explanations(result: dict[str, Any]) -> list[dict[str, Any]]:
             pairs.append((a, b))
     out = []
     for a, b in pairs[:MAX_EXPLANATIONS]:
-        exp = rag.explain_pair(a, b, search_terms_b=_search_terms(b), search_terms_a=_search_terms(a))
+        labels = {ing: "a member of " + ", ".join(ALLERGY_CLASSES[c]["label"] for c in _class_of(ing))
+                  for ing in (a, b) if _class_of(ing)}
+        exp = rag.explain_pair(a, b, search_terms_b=_search_terms(b), search_terms_a=_search_terms(a),
+                               class_labels=labels)
         exp["evidence_type"] = "retrieved_monograph_text" if exp.get("citations") else "none"
-        exp["ai_generated"] = exp.get("mode") == "gemini-grounded"
+        # Only an actual AI-written answer is labelled AI-generated (not a refusal).
+        exp["ai_generated"] = exp.get("mode") == "gemini-grounded" and exp.get("status") == "grounded"
         out.append(exp)
     return out
 

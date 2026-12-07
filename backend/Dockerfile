@@ -1,7 +1,9 @@
 # RxLens AI backend image (FastAPI + Tesseract OCR + ChromaDB RAG)
 # Build context is the PROJECT ROOT (see docker-compose.yml) because the backend
 # imports the original engine modules (rxlens_*.py) and the CSV datasets.
-FROM python:3.12-slim
+
+# ---------- base: OS packages + Python dependencies --------------------------
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,26 +20,42 @@ WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 
+# ---------- ragseed: build the evidence index once ---------------------------
+# Only the files the index depends on are copied here, so ordinary code changes
+# do NOT rebuild the index (which takes several minutes).
+FROM base AS ragseed
+ARG BAKE_RAG_INDEX=true
+COPY rxlens_*.py ./
+COPY medicine.csv/ medicine.csv/
+COPY generic.csv/ generic.csv/
+COPY backend/__init__.py backend/
+COPY backend/app/__init__.py backend/app/cli.py backend/app/
+COPY backend/app/core/ backend/app/core/
+COPY backend/app/services/__init__.py backend/app/services/engine.py backend/app/services/rag_service.py \
+     backend/app/services/gemini_client.py backend/app/services/
+RUN mkdir -p /seed /home/rxlens/.cache \
+ && if [ "$BAKE_RAG_INDEX" = "true" ]; then \
+      CHROMA_DIR=/seed SECRET_KEY=build-only-placeholder-not-used-at-runtime-0000 \
+      python -m backend.app.cli ingest-rag ; \
+    fi
+
+# ---------- final runtime image ----------------------------------------------
+FROM base AS final
+
 COPY --chown=rxlens:rxlens rxlens_*.py phr_ui.py ./
 COPY --chown=rxlens:rxlens medicine.csv/ medicine.csv/
 COPY --chown=rxlens:rxlens generic.csv/ generic.csv/
 COPY --chown=rxlens:rxlens backend/ backend/
 COPY --chown=rxlens:rxlens docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
+# pre-built index + the downloaded embedding model (needed again at query time)
+COPY --from=ragseed --chown=rxlens:rxlens /seed /app/rag_seed
+COPY --from=ragseed --chown=rxlens:rxlens /home/rxlens/.cache /home/rxlens/.cache
 RUN sed -i 's/\r$//' /usr/local/bin/backend-entrypoint.sh \
  && chmod +x /usr/local/bin/backend-entrypoint.sh \
- && mkdir -p /data/uploads /data/chroma /app/rag_seed \
- && chown -R rxlens:rxlens /data /app
+ && mkdir -p /data/uploads /data/chroma \
+ && chown -R rxlens:rxlens /data /app /home/rxlens
 
 USER rxlens
-
-# Download the embedding model and pre-build the evidence index from the public
-# generic.csv at build time (takes several minutes, once). It is copied into the
-# chroma volume on first start. Use --build-arg BAKE_RAG_INDEX=false to skip.
-ARG BAKE_RAG_INDEX=true
-RUN if [ "$BAKE_RAG_INDEX" = "true" ]; then \
-      CHROMA_DIR=/app/rag_seed SECRET_KEY=build-only-placeholder-not-used-at-runtime-0000 \
-      python -m backend.app.cli ingest-rag ; \
-    fi
 
 ENV CHROMA_DIR=/data/chroma \
     UPLOAD_DIR=/data/uploads \
