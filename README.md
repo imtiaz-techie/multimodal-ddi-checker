@@ -76,9 +76,8 @@ Results: [TEST_REPORT.md](TEST_REPORT.md).
 ## Known limitations
 
 - Graded DDI rules cover only 7 curated pairs; other interactions appear as ungraded monograph mentions. A licensed, graded DDI database is needed for broad coverage.
-- Handwriting recognition depends on Gemini Vision (not tested live in this repository).
+- Handwriting is read by Gemini Vision (tested on two real handwritten prescriptions); misreads happen, so every line must be reviewed before use.
 - Prices are a snapshot of the bundled dataset.
-- Docker configuration has not yet been built on a machine with Docker.
 
 ## Command-line interface (original)
 

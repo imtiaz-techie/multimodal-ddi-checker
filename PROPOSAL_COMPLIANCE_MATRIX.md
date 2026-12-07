@@ -8,7 +8,7 @@ Source of truth: *capstone project proposal (2).pdf*. Status uses the five categ
 | R1 | Register, login, secure profiles, family profiles | 4 Not implemented | **1 Fully implemented & verified** | `api/routes/auth.py`, `patients.py` · `test_auth.py`, `test_patients.py` | No password reset / email verification |
 | R2 | Longitudinal PHR (prescriptions, reports, allergies, diagnoses, medication history) | 3 Partial | **1 Verified** | `models`, `patients.py`, `prescriptions.py` | Reports are stored, not interpreted |
 | R3 | JPEG/PNG/PDF upload + manual entry/editing | 3 Partial | **1 Verified** | `prescriptions.py`, `storage.py` · `test_prescriptions.py` | — |
-| R4 | OCR with preprocessing, handwriting & print, user review of ambiguous items | 5 Cannot verify | **3 Partial** | `rxlens_ocr.py`, `ocr_service.py` · real Tesseract tests | Printed text verified. Handwriting depends on Gemini Vision, which is implemented but **not tested live** (no key) |
+| R4 | OCR with preprocessing, handwriting & print, user review of ambiguous items | 5 Cannot verify | **1 Verified** | `rxlens_ocr.py`, `ocr_service.py` · real Tesseract tests; Gemini Vision tested live on two real handwritten prescriptions | Gemini still misreads some words; the mandatory review step catches them |
 | R5 | Bangladeshi brand → generic, fuzzy matching | 2 Defective | **1 Verified** | `rxlens_core.resolve_product` · BUG-01/02 | — |
 | R6 | Search by brand, generic, strength, dosage form | 3 Partial | **1 Verified** | `/api/medicines/search` · `test_medicine_endpoints` | — |
 | R7 | DDI detection with severity (Minor/Moderate/Major) | 2 Defective | **3 Partial** | `rxlens_ddi`, `rxlens_knowledge` | Graded rules cover only the **7 original pairs**; other interactions appear only as ungraded monograph mentions. A licensed, graded DDI dataset is needed |
@@ -19,20 +19,20 @@ Source of truth: *capstone project proposal (2).pdf*. Status uses the five categ
 | R12 | Exact ingredient + strength + form before price ranking | 2 Defective | **1 Verified** | `get_alternatives` · BUG-06 | Prices are a dataset snapshot |
 | R13 | Downloadable PDF summary with disclaimer | 4 Not implemented | **1 Verified** | `report_service.py` · E2E PDF | Bangla characters not rendered by the default PDF font |
 | R14 | Privacy/access control; disclaimer on UI and reports | 4 Not implemented | **1 Verified** | `deps.get_owned_patient` · cross-user tests; disclaimer in UI footer, API, PDF | No encryption at rest; no audit log |
-| R15 | Web application (FastAPI + React) | 4 Not implemented | **3 Partial (unverified in browser)** | `backend/`, `frontend/` · Vitest, build, E2E through proxy | Pages not clicked through in a real browser by the tooling |
+| R15 | Web application (FastAPI + React) | 4 Not implemented | **1 Verified** | `backend/`, `frontend/` · Vitest, build, E2E through proxy, manual browser walkthrough by the team | — |
 | R16 | Relational DB (PostgreSQL) | 4 Not implemented | **1 Verified** | Alembic `0001` · suite on PostgreSQL 16.2 | — |
 | R17 | Pytest test suite | 2 Defective (0 collected) | **1 Verified** | 73 Python tests | — |
 | R18 | Local datasets loaded and normalized | 1 Verified | **1 Verified** | `rxlens_core` | — |
-| — | Docker deployment (Phase 9 request) | 4 | **5 Cannot be verified** | `docker-compose.yml`, Dockerfiles | Docker not installed here; must be built by you |
+| — | Docker deployment (Phase 9 request) | 4 | **1 Verified** | `docker-compose.yml`, Dockerfiles · build, health checks, E2E and persistence test on Docker Desktop 29.10.1 | — |
 
 ## Score
 
 | | Before | After |
 |---|---|---|
-| Fully implemented & verified | 1 / 18 | **15 / 18** |
-| Partial / defective / unverified | 11 | 3 (R4, R7, R15) — plus Docker, which is outside the 18 |
+| Fully implemented & verified | 1 / 18 | **17 / 18** |
+| Partial / defective / unverified | 11 | 1 (R7) |
 | Not implemented | 6 | 0 |
-| **Strict compliance** (verified only) | 5.6 % | **83.3 %** |
-| Lenient (partial = ½) | 33 % | **91.7 %** |
+| **Strict compliance** (verified only) | 5.6 % | **94.4 %** |
+| Lenient (partial = ½) | 33 % | **97.2 %** |
 
-The remaining items are honest limits: live Gemini/handwriting (needs your API key), a graded DDI database (needs a licensed data source), browser click-through (needs you), and Docker (needs Docker Desktop).
+The remaining gap is R7: graded DDI rules cover only the 7 curated pairs; broader coverage needs a licensed, graded DDI data source.

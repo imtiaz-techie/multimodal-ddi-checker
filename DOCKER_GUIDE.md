@@ -1,6 +1,6 @@
 # RxLens AI — Docker Guide
 
-> **Status:** the Docker files were written and statically checked (YAML parses, shell syntax OK, all copied paths exist, all Python packages resolve to Linux wheels for Python 3.12), but **they have not been built or run**, because Docker is not installed on the development machine. Please run the steps in §4 and report any error.
+> **Status (verified 2026-12-07, Windows 11, Docker Desktop 29.10.1):** first build ≈ 10 min; `db`, `backend` and `frontend` all become `healthy`; the full workflow (register → photo upload with Gemini → review → confirm → safety check → PDF) works at http://localhost:8080; data, uploads and the RAG index survive `docker compose down` / `up`.
 
 ## 1. Docker basics (5-minute version)
 

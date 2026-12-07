@@ -26,6 +26,9 @@ VISION_PROMPT = (
 )
 
 
+GEMINI_TIMEOUT_MS = 60_000
+
+
 class GeminiUnavailable(RuntimeError):
     pass
 
@@ -38,8 +41,11 @@ def _client():
     if not is_available():
         raise GeminiUnavailable("GEMINI_API_KEY is not set.")
     from google import genai  # imported lazily: optional dependency at runtime
+    from google.genai import types
 
-    return genai.Client(api_key=get_settings().gemini_api_key)
+    # Never wait forever: after the timeout the caller falls back (Tesseract / extractive text).
+    return genai.Client(api_key=get_settings().gemini_api_key,
+                        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
 
 
 def transcribe_prescription(data: bytes, mime_type: str) -> str:
