@@ -100,9 +100,12 @@ def generic_route_hint(generic: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 def normalize_brand(text: str) -> str:
-    """Lowercase, drop punctuation (except + and -), collapse spaces."""
-    t = (text or "").lower().replace("’", "'")
-    t = re.sub(r"[^a-z0-9+\-\s]", " ", t)
+    """Lowercase, drop punctuation (except +), treat hyphens as spaces, collapse spaces.
+
+    'Cardizem-SR' and 'Cardizem SR' (as handwritten / OCR'd) give the same key.
+    """
+    t = (text or "").lower().replace("’", "'").replace("-", " ")
+    t = re.sub(r"[^a-z0-9+\s]", " ", t)
     return clean_spaces(t)
 
 
