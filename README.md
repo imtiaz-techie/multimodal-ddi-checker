@@ -87,9 +87,9 @@ Results: [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Team Contributions
 
-- **Mohammad Shah Imtiaz (`imtiaz-techie`)** — Clinical & Price Synthesis Layer (`rxlens_advisor.py`), brand-to-generic catalog and safety engine (`rxlens_core.py`, `rxlens_ddi.py`, `rxlens_text.py`, `rxlens_knowledge.py`), RAG evidence pipeline, safety-check and PDF report services, Docker deployment, documentation, repository architecture and branch/PR integration.
-- **Kakoli (`kakoli01`)** — Prescription Line Parsing & OCR Preprocessing (`rxlens_ocr.py`), prescription upload / OCR review workflow in the backend, and the automated test suites (`test_rxlens.py`, `tests/`, `backend/tests/`).
-- **Tasnim (`tasnim501`)** — Personal Health Record (`PHRManager`), interactive CLI (`phr_ui.py`), backend foundation (database models, authentication, patient health-record API) and the React web frontend.
+- **Md. Shah Imtiaz (`imtiaz-techie`)** — Clinical & Price Synthesis Layer (`rxlens_advisor.py`), brand-to-generic catalog and safety engine (`rxlens_core.py`, `rxlens_ddi.py`, `rxlens_text.py`, `rxlens_knowledge.py`), RAG evidence pipeline, safety-check and PDF report services, Docker deployment, documentation, repository architecture and branch/PR integration.
+- **Most. Kamrun Nahar (`kakoli01`)** — Prescription Line Parsing & OCR Preprocessing (`rxlens_ocr.py`), prescription upload / OCR review workflow in the backend, and the automated test suites (`test_rxlens.py`, `tests/`, `backend/tests/`).
+- **Marufa Tasnim (`tasnim501`)** — Personal Health Record (`PHRManager`), interactive CLI (`phr_ui.py`), backend foundation (database models, authentication, patient health-record API) and the React web frontend.
 
 ## License
 
