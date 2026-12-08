@@ -15,6 +15,8 @@ RxLens AI reads Bangladeshi prescriptions (photo, PDF or typed text), maps local
 - **RAG** — 5,592 chunks of `generic.csv` monographs, MiniLM embeddings in ChromaDB, drug-filtered retrieval, evidence selection, Gemini answers that must cite retrieved excerpts (or extractive answers offline), source links.
 - **Price comparison** — same ingredient + strength + dosage form only, ranked by normalized unit price (per tablet / ml / g / vial).
 - **PDF report** with patient, medicines, findings, evidence, prices, limitations and disclaimer.
+- **English / বাংলা interface** — one-click language switch on every page. Safety results in Bangla use faithful translations of the curated rules and sentences built from the structured result, with the original English kept underneath; monograph excerpts and AI/RAG answers stay in the original English and are labelled.
+- **Easy report** — plain-language Bangla or English report (summary, "what to do now", full findings) that can be printed or saved as PDF from the browser.
 
 ## Architecture
 
