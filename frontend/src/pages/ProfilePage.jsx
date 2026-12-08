@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Alert from "../components/Alert.jsx";
+import PageBanner from "../components/PageBanner.jsx";
+import { useLang } from "../i18n.jsx";
 
 export default function ProfilePage() {
   const { patient, loadPatients, setPatientId } = useAuth();
+  const { t } = useLang();
   const [details, setDetails] = useState(null);
   const [allergies, setAllergies] = useState([]);
   const [conditions, setConditions] = useState([]);
@@ -44,41 +47,43 @@ export default function ProfilePage() {
     }
   };
 
-  if (!patient || !details) return <p>Loading…</p>;
+  if (!patient || !details) return <p>{t("Loading…", "লোড হচ্ছে…")}</p>;
 
   const clean = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v === "" ? null : v]));
 
   return (
     <section>
-      <h1>Health profile — {patient.full_name}</h1>
+      <PageBanner art="profile" kicker={t("Health profile", "স্বাস্থ্য প্রোফাইল")} title={patient.full_name}>
+        {t("Allergies and conditions recorded here are used in every safety check.", "এখানে লেখা অ্যালার্জি ও রোগের তথ্য প্রতিটি নিরাপত্তা পরীক্ষায় ব্যবহার হয়।")}
+      </PageBanner>
       <Alert kind={message.kind}>{message.text}</Alert>
 
       <form className="card" onSubmit={run(async () => {
         await api(base, { method: "PATCH", body: clean(details) });
         await loadPatients();
-      }, "Profile saved.")}>
-        <h3>Personal details</h3>
+      }, t("Profile saved.", "প্রোফাইল সংরক্ষণ হয়েছে।"))}>
+        <h3>{t("Personal details", "ব্যক্তিগত তথ্য")}</h3>
         <div className="row">
-          <label>Name<input value={details.full_name} required
+          <label>{t("Name", "নাম")}<input value={details.full_name} required
             onChange={(e) => setDetails({ ...details, full_name: e.target.value })} /></label>
-          <label>Date of birth<input type="date" value={details.date_of_birth}
+          <label>{t("Date of birth", "জন্ম তারিখ")}<input type="date" value={details.date_of_birth}
             onChange={(e) => setDetails({ ...details, date_of_birth: e.target.value })} /></label>
-          <label>Sex
+          <label>{t("Sex", "লিঙ্গ")}
             <select value={details.sex} onChange={(e) => setDetails({ ...details, sex: e.target.value })}>
-              <option value="">—</option><option value="female">Female</option><option value="male">Male</option>
-              <option value="other">Other</option><option value="unspecified">Prefer not to say</option>
+              <option value="">—</option><option value="female">{t("Female", "নারী")}</option><option value="male">{t("Male", "পুরুষ")}</option>
+              <option value="other">{t("Other", "অন্যান্য")}</option><option value="unspecified">{t("Prefer not to say", "বলতে চাই না")}</option>
             </select>
           </label>
         </div>
-        <label>Notes / medical history<textarea rows={2} value={details.notes}
+        <label>{t("Notes / medical history", "নোট / আগের রোগের ইতিহাস")}<textarea rows={2} value={details.notes}
           onChange={(e) => setDetails({ ...details, notes: e.target.value })} /></label>
-        <button type="submit">Save details</button>
+        <button type="submit">{t("Save details", "সংরক্ষণ করুন")}</button>
       </form>
 
       <div className="grid two">
         <div className="card">
-          <h3>Allergies</h3>
-          {allergies.length === 0 && <p className="muted">No allergies recorded. Allergy screening needs this information.</p>}
+          <h3>{t("Allergies", "অ্যালার্জি")}</h3>
+          {allergies.length === 0 && <p className="muted">{t("No allergies recorded. Allergy screening needs this information.", "কোনো অ্যালার্জি লেখা নেই। অ্যালার্জি পরীক্ষার জন্য এই তথ্য দরকার।")}</p>}
           <ul className="list">
             {allergies.map((a) => (
               <li key={a.id}>
@@ -86,7 +91,7 @@ export default function ProfilePage() {
                 <button className="link danger" onClick={run(async () => {
                   await api(`${base}/allergies/${a.id}`, { method: "DELETE" });
                   await reload();
-                })}>Remove</button>
+                })}>{t("Remove", "মুছুন")}</button>
               </li>
             ))}
           </ul>
@@ -96,36 +101,36 @@ export default function ProfilePage() {
             await reload();
           })}>
             <div className="row">
-              <input placeholder="Substance, e.g. penicillin" value={allergyForm.substance} required minLength={2}
+              <input placeholder={t("Substance, e.g. penicillin", "কিসে অ্যালার্জি, যেমন penicillin")} value={allergyForm.substance} required minLength={2}
                 onChange={(e) => setAllergyForm({ ...allergyForm, substance: e.target.value })} />
-              <input placeholder="Reaction (optional)" value={allergyForm.reaction}
+              <input placeholder={t("Reaction (optional)", "কী সমস্যা হয় (ঐচ্ছিক)")} value={allergyForm.reaction}
                 onChange={(e) => setAllergyForm({ ...allergyForm, reaction: e.target.value })} />
               <select value={allergyForm.severity} onChange={(e) => setAllergyForm({ ...allergyForm, severity: e.target.value })}>
-                <option value="">Severity</option><option value="mild">Mild</option><option value="moderate">Moderate</option>
-                <option value="severe">Severe</option><option value="unknown">Unknown</option>
+                <option value="">{t("Severity", "তীব্রতা")}</option><option value="mild">{t("Mild", "হালকা")}</option><option value="moderate">{t("Moderate", "মাঝারি")}</option>
+                <option value="severe">{t("Severe", "তীব্র")}</option><option value="unknown">{t("Unknown", "জানা নেই")}</option>
               </select>
-              <button type="submit">Add</button>
+              <button type="submit">{t("Add", "যোগ করুন")}</button>
             </div>
           </form>
         </div>
 
         <div className="card">
-          <h3>Diagnoses / conditions</h3>
-          {conditions.length === 0 && <p className="muted">No conditions recorded.</p>}
+          <h3>{t("Diagnoses / conditions", "রোগ / শারীরিক অবস্থা")}</h3>
+          {conditions.length === 0 && <p className="muted">{t("No conditions recorded.", "কোনো রোগ লেখা নেই।")}</p>}
           <ul className="list">
             {conditions.map((c) => (
               <li key={c.id}>
-                <strong>{c.name}</strong> <span className={`badge ${c.status === "active" ? "sev-moderate" : "sev-neutral"}`}>{c.status}</span>
-                {c.diagnosed_on && <span className="muted small"> since {c.diagnosed_on}</span>}
+                <strong>{c.name}</strong> <span className={`badge ${c.status === "active" ? "sev-moderate" : "sev-neutral"}`}>{c.status === "active" ? t("active", "চলমান") : t("resolved", "সেরে গেছে")}</span>
+                {c.diagnosed_on && <span className="muted small"> {t("since", "থেকে:")} {c.diagnosed_on}</span>}
                 <button className="link" onClick={run(async () => {
                   await api(`${base}/conditions/${c.id}`, { method: "PATCH",
                     body: { status: c.status === "active" ? "resolved" : "active" } });
                   await reload();
-                })}>{c.status === "active" ? "Mark resolved" : "Mark active"}</button>
+                })}>{c.status === "active" ? t("Mark resolved", "সেরে গেছে চিহ্নিত করুন") : t("Mark active", "চলমান চিহ্নিত করুন")}</button>
                 <button className="link danger" onClick={run(async () => {
                   await api(`${base}/conditions/${c.id}`, { method: "DELETE" });
                   await reload();
-                })}>Remove</button>
+                })}>{t("Remove", "মুছুন")}</button>
               </li>
             ))}
           </ul>
@@ -135,11 +140,11 @@ export default function ProfilePage() {
             await reload();
           })}>
             <div className="row">
-              <input placeholder="Condition, e.g. chronic kidney disease" value={conditionForm.name} required minLength={2}
+              <input placeholder={t("Condition, e.g. chronic kidney disease", "রোগ, যেমন chronic kidney disease")} value={conditionForm.name} required minLength={2}
                 onChange={(e) => setConditionForm({ ...conditionForm, name: e.target.value })} />
-              <input type="date" value={conditionForm.diagnosed_on} title="Diagnosed on"
+              <input type="date" value={conditionForm.diagnosed_on} title={t("Diagnosed on", "রোগ ধরা পড়ার তারিখ")}
                 onChange={(e) => setConditionForm({ ...conditionForm, diagnosed_on: e.target.value })} />
-              <button type="submit">Add</button>
+              <button type="submit">{t("Add", "যোগ করুন")}</button>
             </div>
           </form>
         </div>
@@ -150,19 +155,19 @@ export default function ProfilePage() {
         setFamily({ full_name: "", relationship_to_owner: "child", date_of_birth: "" });
         await loadPatients();
         setPatientId(created.id);
-      }, "Family profile created and selected.")}>
-        <h3>Add a family member</h3>
-        <p className="muted small">Each family member has a separate, private health record. Switch with the “Patient” selector at the top.</p>
+      }, t("Family profile created and selected.", "পরিবারের সদস্যের প্রোফাইল তৈরি ও নির্বাচন করা হয়েছে।"))}>
+        <h3>{t("Add a family member", "পরিবারের সদস্য যোগ করুন")}</h3>
+        <p className="muted small">{t("Each family member has a separate, private health record. Switch with the “Viewing patient” selector at the top.", "পরিবারের প্রত্যেক সদস্যের আলাদা, গোপন স্বাস্থ্য রেকর্ড থাকে। উপরের “যার তথ্য দেখছেন” তালিকা থেকে বদলান।")}</p>
         <div className="row">
-          <input placeholder="Full name" value={family.full_name} required
+          <input placeholder={t("Full name", "পুরো নাম")} value={family.full_name} required
             onChange={(e) => setFamily({ ...family, full_name: e.target.value })} />
           <select value={family.relationship_to_owner}
             onChange={(e) => setFamily({ ...family, relationship_to_owner: e.target.value })}>
-            {["child", "parent", "spouse", "sibling", "other"].map((r) => <option key={r} value={r}>{r}</option>)}
+            {[["child", "সন্তান"], ["parent", "বাবা/মা"], ["spouse", "স্বামী/স্ত্রী"], ["sibling", "ভাই/বোন"], ["other", "অন্যান্য"]].map(([r, b]) => <option key={r} value={r}>{t(r, b)}</option>)}
           </select>
           <input type="date" value={family.date_of_birth}
             onChange={(e) => setFamily({ ...family, date_of_birth: e.target.value })} />
-          <button type="submit">Add profile</button>
+          <button type="submit">{t("Add profile", "প্রোফাইল যোগ করুন")}</button>
         </div>
       </form>
     </section>

@@ -1,6 +1,8 @@
-import { Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth.jsx";
 import Disclaimer from "./components/Disclaimer.jsx";
+import Icon from "./components/Icon.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
@@ -11,39 +13,72 @@ import PrescriptionReviewPage from "./pages/PrescriptionReviewPage.jsx";
 import SafetyCheckPage from "./pages/SafetyCheckPage.jsx";
 import HistoryPage from "./pages/HistoryPage.jsx";
 import MedicinesPage from "./pages/MedicinesPage.jsx";
+import ReportPage from "./pages/ReportPage.jsx";
+import { LanguageToggle, useLang } from "./i18n.jsx";
 
 function RequireAuth() {
   const { user, loading } = useAuth();
-  if (loading) return <p className="center muted">Loading…</p>;
+  const { t } = useLang();
+  if (loading) return <div className="center muted"><span className="spinner" /> {t("Loading…", "লোড হচ্ছে…")}</div>;
   if (!user) return <Navigate to="/login" replace />;
   return <Layout />;
 }
 
 function Layout() {
   const { user, logout, patients, patientId, setPatientId } = useAuth();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useLang();
+  useEffect(() => setMenuOpen(false), [location.pathname]);
   const links = [
-    ["/", "Dashboard"],
-    ["/profile", "Health profile"],
-    ["/medications", "Medications"],
-    ["/prescriptions", "Prescriptions"],
-    ["/safety", "Safety check"],
-    ["/medicines", "Medicines & prices"],
-    ["/history", "Reports & history"],
+    ["/", t("Dashboard", "ড্যাশবোর্ড"), "dashboard"],
+    ["/profile", t("Health profile", "স্বাস্থ্য প্রোফাইল"), "profile"],
+    ["/medications", t("Medications", "চলমান ওষুধ"), "pill"],
+    ["/prescriptions", t("Prescriptions", "প্রেসক্রিপশন"), "rx"],
+    ["/safety", t("Safety check", "নিরাপত্তা পরীক্ষা"), "shield"],
+    ["/medicines", t("Medicines & prices", "ওষুধ ও দাম"), "search"],
+    ["/history", t("Reports & history", "রিপোর্ট ও ইতিহাস"), "history"],
   ];
+  const current = links.find(([to]) => (to === "/" ? location.pathname === "/" : location.pathname.startsWith(to)));
+  const initials = (user.full_name || user.email).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">RxLens AI</div>
+      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
+        <div className="brand">
+          <span className="logo-mark"><Icon name="logo" size={20} /></span>
+          <span>RxLens <b>AI</b></span>
+        </div>
         <nav>
-          {links.map(([to, label]) => (
+          {links.map(([to, label, icon]) => (
             <NavLink key={to} to={to} end={to === "/"}>
+              <Icon name={icon} size={19} />
               {label}
             </NavLink>
           ))}
         </nav>
-        <div className="account">
+        <div className="sidebar-foot">
+          <div className="user-chip">
+            <span className="avatar">{initials}</span>
+            <span className="user-meta">
+              <strong>{user.full_name || t("Account", "অ্যাকাউন্ট")}</strong>
+              <span className="small">{user.email}</span>
+            </span>
+          </div>
+          <button className="ghost" onClick={logout}>
+            <Icon name="logout" size={17} /> {t("Log out", "লগ আউট")}
+          </button>
+        </div>
+      </aside>
+      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
+      <div className="content">
+        <header className="topbar">
+          <button className="menu-btn" aria-label={t("Open menu", "মেনু খুলুন")} onClick={() => setMenuOpen(true)}>
+            <span /><span /><span />
+          </button>
+          <div className="page-title">{current ? current[1] : "RxLens AI"}</div>
+          <LanguageToggle />
           <label className="patient-select">
-            <span className="muted small">Patient</span>
+            <span className="muted small">{t("Viewing patient", "যার তথ্য দেখছেন")}</span>
             <select value={patientId ?? ""} onChange={(e) => setPatientId(Number(e.target.value))}>
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -52,16 +87,12 @@ function Layout() {
               ))}
             </select>
           </label>
-          <span className="muted small">{user.email}</span>
-          <button className="link" onClick={logout}>
-            Log out
-          </button>
-        </div>
-      </header>
-      <main>
-        <Outlet />
-      </main>
-      <Disclaimer />
+        </header>
+        <main>
+          <Outlet />
+        </main>
+        <Disclaimer />
+      </div>
     </div>
   );
 }
@@ -79,6 +110,7 @@ export default function App() {
         <Route path="/prescriptions/:id" element={<PrescriptionReviewPage />} />
         <Route path="/safety" element={<SafetyCheckPage />} />
         <Route path="/safety/:checkId" element={<SafetyCheckPage />} />
+        <Route path="/safety/:checkId/report" element={<ReportPage />} />
         <Route path="/medicines" element={<MedicinesPage />} />
         <Route path="/history" element={<HistoryPage />} />
       </Route>
