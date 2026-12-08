@@ -145,3 +145,15 @@ Found by uploading two real handwritten prescriptions, running Gemini live and r
 | FEAT | Instructions on review page | Parsed instructions ("after meal", "প্রতিদিন") were saved but not shown | `PrescriptionReviewPage.jsx`, `schemas` | Editable "Instructions" column | frontend build + tests | pass |
 | FEAT | Faster Docker rebuilds | Any code change rebuilt the RAG index (~10 min) | `backend/Dockerfile` | Index built in its own stage from only the files it depends on | Docker rebuild | pass |
 | VERIFY | Docker | Not built (Docker missing) | — | Docker Desktop 29.10.1: build, health checks, full workflow, persistence after `down`/`up` | manual E2E | pass |
+
+## Phase 3 — Frontend design and Bangla support (2026-12-08)
+
+| ID | Change | Why | Files | Safety rule kept | Check | Result |
+|---|---|---|---|---|---|---|
+| UI-01 | New design: sidebar with icons, split-screen login, dashboard hero and "safety journey" tracker | Original UI looked plain for users and the showcase | `frontend/src/App.jsx`, `styles.css`, `pages/DashboardPage.jsx`, `components/Icon.jsx`, `AuthLayout.jsx` | Journey steps are computed from the patient's real records (no sample data) | browser screenshots, frontend tests | pass |
+| UI-02 | Illustrated banner per feature page and dashboard card art | Make each feature recognisable | `components/FeatureArt.jsx`, `PageBanner.jsx`, `ScanIllustration.jsx`, all pages | Inline SVG only (no external images); animations off when the OS asks for reduced motion | browser screenshots | pass |
+| I18N-01 | English / Bangla switch | General users in Bangladesh should understand the app | `frontend/src/i18n.jsx`, all pages | UI preference only (browser storage), not sent to the server | `i18n.test.jsx` | pass |
+| I18N-02 | Bangla safety results | Results must be understandable without inventing clinical text | `frontend/src/safetyText.js`, `components/SafetyResults.jsx`, `SeverityBadge.jsx`, `Disclaimer.jsx` | Only the 7 curated rules are translated (same meaning); other sentences are built from structured fields; unknown text, monograph excerpts and RAG/AI answers stay in English and are labelled; "no interaction found" never becomes "safe" | `i18n.test.jsx` | pass |
+| I18N-03 | Easy report (Bangla / English) | A printable report a patient can read | `frontend/src/pages/ReportPage.jsx` | Summary uses only counts from the saved result; generic next steps (show a doctor, do not change medicines alone) | printed to PDF, Bangla text checked | pass |
+| VERIFY | GitHub `main` after PRs #14 and #15 | Final check of the merged repository | fresh clone | — | 80 Python tests, 15 frontend tests, production build | pass |
+

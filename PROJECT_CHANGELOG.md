@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.2] — 2026-12-08
+
+### Added
+- English / Bangla language switch (EN | বাংলা) on every page, remembered in the browser.
+- Bangla safety results: curated rule text translated faithfully; allergy, duplicate, condition and missing-information messages built from the structured result. The original English stays underneath. Monograph excerpts and RAG answers are shown in the original English and labelled, so no clinical text is invented.
+- "Easy report" page (`/safety/:id/report`) in Bangla or English: plain-language summary, "what to do now" steps and full findings; print or save as PDF from the browser (Bangla text shaping handled by the browser).
+- 4 frontend tests for the language switch and Bangla text helpers (15 total).
+
+### Changed (frontend design only, no behaviour change)
+- Sidebar navigation with icons; mobile menu on small screens.
+- Split-screen login and register pages with a feature overview.
+- Dashboard hero banner, clickable stat cards and a coloured system-status list.
+- New theme: soft shadows, rounded cards, gradient buttons, focus rings, styled tables and severity-coloured findings.
+- Animated prescription-scan illustration (login and dashboard), drifting colour blobs and glass feature cards on login.
+- Dashboard "safety journey" tracker (profile → upload → confirm → safety check), computed from the patient's real records.
+- Illustrated, colour-themed page banner for every feature (profile, medications, prescriptions, review, safety, medicines, history) and matching art on the dashboard cards.
+- Safety result banner with status icon; entrance animations (disabled when the OS asks for reduced motion).
+
 ## [1.0.1] — 2026-12-07
 
 ### Fixed (found with real handwritten prescriptions, live Gemini and Docker)
