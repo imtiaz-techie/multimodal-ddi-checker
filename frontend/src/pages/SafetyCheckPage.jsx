@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import Icon from "../components/Icon.jsx";
 import { api, downloadFile } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Alert from "../components/Alert.jsx";
 import SafetyResults from "../components/SafetyResults.jsx";
+import PageBanner from "../components/PageBanner.jsx";
+import { num, useLang } from "../i18n.jsx";
 
 export default function SafetyCheckPage() {
   const { patient } = useAuth();
+  const { t, lang } = useLang();
   const { checkId } = useParams();
   const [params] = useSearchParams();
   const [prescriptions, setPrescriptions] = useState([]);
@@ -51,18 +55,20 @@ export default function SafetyCheckPage() {
 
   return (
     <section>
-      <h1>Safety check — {patient?.full_name}</h1>
+      <PageBanner art="safety" kicker={t("Safety check", "নিরাপত্তা পরীক্ষা")} title={patient?.full_name}>
+        {t("Drug interactions, duplicate therapy, allergies and conditions, with cited evidence.", "ওষুধ-ওষুধ প্রতিক্রিয়া, একই ওষুধ দুবার, অ্যালার্জি ও রোগ — তথ্যসূত্রসহ।")}
+      </PageBanner>
       {!checkId && (
         <form className="card" onSubmit={run}>
           <label className="inline">
             <input type="checkbox" checked={form.include_active_medications}
               onChange={(e) => setForm({ ...form, include_active_medications: e.target.checked })} />
-            Include active medications ({activeCount})
+            {t("Include active medications", "চলমান ওষুধগুলোও ধরুন")} ({num(activeCount, lang)})
           </label>
           <label>
-            Confirmed prescription
+            {t("Confirmed prescription", "নিশ্চিত করা প্রেসক্রিপশন")}
             <select value={form.prescription_id} onChange={(e) => setForm({ ...form, prescription_id: e.target.value })}>
-              <option value="">— none —</option>
+              <option value="">— {t("none", "কোনোটি না")} —</option>
               {prescriptions.map((p) => (
                 <option key={p.id} value={p.id}>
                   #{p.id} {p.issued_on || p.created_at.slice(0, 10)} — {p.items.filter((i) => i.confirmed).map((i) => i.medicine_query).join(", ")}
@@ -71,15 +77,15 @@ export default function SafetyCheckPage() {
             </select>
           </label>
           <label>
-            Other medicines to check (one per line, optional)
+            {t("Other medicines to check (one per line, optional)", "আরও যে ওষুধ পরীক্ষা করবেন (প্রতি লাইনে একটি, ঐচ্ছিক)")}
             <textarea rows={3} value={form.extra} onChange={(e) => setForm({ ...form, extra: e.target.value })}
               placeholder={"Ecosprin 75mg\nalcohol"} />
           </label>
           <label className="inline">
             <input type="checkbox" checked={form.explain} onChange={(e) => setForm({ ...form, explain: e.target.checked })} />
-            Retrieve supporting evidence from the medicine monographs (RAG)
+            {t("Retrieve supporting evidence from the medicine monographs (RAG)", "ওষুধের তথ্যপত্র থেকে প্রমাণ খুঁজে আনুন (RAG)")}
           </label>
-          <button type="submit" disabled={busy}>{busy ? "Analysing…" : "Run safety check"}</button>
+          <button type="submit" disabled={busy}>{busy ? t("Analysing…", "পরীক্ষা চলছে…") : t("Run safety check", "নিরাপত্তা পরীক্ষা চালান")}</button>
         </form>
       )}
       <Alert kind="error">{error}</Alert>
@@ -87,9 +93,10 @@ export default function SafetyCheckPage() {
         <>
           <div className="row">
             <button onClick={() => downloadFile(`${base}/safety-checks/${result.id}/report.pdf`, `rxlens-report-${result.id}.pdf`)}>
-              Download PDF report
+              {t("Download PDF (English)", "PDF ডাউনলোড (ইংরেজি)")}
             </button>
-            <span className="muted small">Saved as check #{result.id}</span>
+            <Link className="button" to={`/safety/${result.id}/report`}><Icon name="history" size={17} /> {t("Easy report (Bangla / English)", "সহজ রিপোর্ট (বাংলা / ইংরেজি)")}</Link>
+            <span className="muted small">{t("Saved as check", "সংরক্ষিত পরীক্ষা")} #{num(result.id, lang)}</span>
           </div>
           <SafetyResults result={result} />
         </>
