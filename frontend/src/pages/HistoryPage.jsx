@@ -3,9 +3,13 @@ import { Link } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Alert from "../components/Alert.jsx";
+import PageBanner from "../components/PageBanner.jsx";
+import { formatDateTime, useLang } from "../i18n.jsx";
+import { STATUS_BN } from "../safetyText.js";
 
 export default function HistoryPage() {
   const { patient } = useAuth();
+  const { t, lang } = useLang();
   const [checks, setChecks] = useState([]);
   const [reports, setReports] = useState([]);
   const [form, setForm] = useState({ title: "", report_date: "", notes: "" });
@@ -35,7 +39,7 @@ export default function HistoryPage() {
       setForm({ title: "", report_date: "", notes: "" });
       setFile(null);
       e.target.reset();
-      setMessage({ kind: "success", text: "Report uploaded." });
+      setMessage({ kind: "success", text: t("Report uploaded.", "রিপোর্ট আপলোড হয়েছে।") });
       await reload();
     } catch (err) {
       setMessage({ kind: "error", text: err.message });
@@ -43,30 +47,33 @@ export default function HistoryPage() {
   }
 
   async function removeReport(id) {
-    if (!window.confirm("Delete this medical report?")) return;
+    if (!window.confirm(t("Delete this medical report?", "এই মেডিকেল রিপোর্ট মুছে ফেলবেন?"))) return;
     await api(`${base}/reports/${id}`, { method: "DELETE" });
     await reload();
   }
 
   return (
     <section>
-      <h1>Reports & history — {patient?.full_name}</h1>
+      <PageBanner art="history" kicker={t("Reports & history", "রিপোর্ট ও ইতিহাস")} title={patient?.full_name}>
+        {t("Saved safety checks, PDF reports and uploaded medical reports.", "সংরক্ষিত নিরাপত্তা পরীক্ষা, রিপোর্ট এবং আপলোড করা মেডিকেল রিপোর্ট।")}
+      </PageBanner>
       <Alert kind={message.kind}>{message.text}</Alert>
       <div className="card">
-        <h3>Safety checks</h3>
-        {checks.length === 0 ? <p className="muted">No safety checks yet.</p> : (
+        <h3>{t("Safety checks", "নিরাপত্তা পরীক্ষা")}</h3>
+        {checks.length === 0 ? <p className="muted">{t("No safety checks yet.", "এখনো কোনো নিরাপত্তা পরীক্ষা হয়নি।")}</p> : (
           <table>
-            <thead><tr><th>#</th><th>Date</th><th>Medicines</th><th>Result</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>{t("Date", "তারিখ")}</th><th>{t("Medicines", "ওষুধ")}</th><th>{t("Result", "ফলাফল")}</th><th /></tr></thead>
             <tbody>
               {checks.map((c) => (
                 <tr key={c.id}>
                   <td>{c.id}</td>
-                  <td>{new Date(c.created_at).toLocaleString()}</td>
+                  <td>{formatDateTime(c.created_at, lang)}</td>
                   <td>{c.medicines.join(", ")}</td>
-                  <td className="small">{c.overall_status.replaceAll("_", " ").toLowerCase()}</td>
+                  <td className="small">{lang === "bn" ? STATUS_BN[c.overall_status] || c.overall_status : c.overall_status.replaceAll("_", " ").toLowerCase()}</td>
                   <td className="actions">
-                    <Link to={`/safety/${c.id}`}>Open</Link>
-                    <button className="link" onClick={() => downloadFile(`${base}/safety-checks/${c.id}/report.pdf`, `rxlens-report-${c.id}.pdf`)}>PDF</button>
+                    <Link to={`/safety/${c.id}`}>{t("Open", "খুলুন")}</Link>
+                    <Link to={`/safety/${c.id}/report`}>{t("Easy report", "সহজ রিপোর্ট")}</Link>
+                    <button className="link" onClick={() => downloadFile(`${base}/safety-checks/${c.id}/report.pdf`, `rxlens-report-${c.id}.pdf`)}>{t("PDF (English)", "PDF (ইংরেজি)")}</button>
                   </td>
                 </tr>
               ))}
@@ -76,22 +83,22 @@ export default function HistoryPage() {
       </div>
 
       <div className="card">
-        <h3>Medical reports (lab results, discharge summaries…)</h3>
-        <p className="small muted">Stored privately for your records. RxLens does not interpret these documents.</p>
+        <h3>{t("Medical reports (lab results, discharge summaries…)", "মেডিকেল রিপোর্ট (ল্যাব টেস্ট, ছাড়পত্র…)")}</h3>
+        <p className="small muted">{t("Stored privately for your records. RxLens does not interpret these documents.", "আপনার রেকর্ডের জন্য গোপনে সংরক্ষিত। RxLens এই ডকুমেন্টগুলো বিশ্লেষণ করে না।")}</p>
         <form onSubmit={upload}>
           <div className="row">
-            <input placeholder="Title *" required minLength={2} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <input placeholder={t("Title *", "শিরোনাম *")} required minLength={2} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <input type="date" value={form.report_date} onChange={(e) => setForm({ ...form, report_date: e.target.value })} />
             <input type="file" accept="image/jpeg,image/png,application/pdf" required onChange={(e) => setFile(e.target.files[0] || null)} />
-            <button type="submit" disabled={!file}>Upload</button>
+            <button type="submit" disabled={!file}>{t("Upload", "আপলোড")}</button>
           </div>
         </form>
         <ul className="list">
           {reports.map((r) => (
             <li key={r.id}>
               <strong>{r.title}</strong> <span className="muted small">{r.report_date || r.created_at.slice(0, 10)} · {r.original_filename}</span>
-              <button className="link" onClick={() => downloadFile(`${base}/reports/${r.id}/file`, r.original_filename)}>Download</button>
-              <button className="link danger" onClick={() => removeReport(r.id)}>Delete</button>
+              <button className="link" onClick={() => downloadFile(`${base}/reports/${r.id}/file`, r.original_filename)}>{t("Download", "ডাউনলোড")}</button>
+              <button className="link danger" onClick={() => removeReport(r.id)}>{t("Delete", "মুছুন")}</button>
             </li>
           ))}
         </ul>

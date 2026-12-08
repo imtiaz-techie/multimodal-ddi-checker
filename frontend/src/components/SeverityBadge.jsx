@@ -1,3 +1,6 @@
+import { useLang } from "../i18n.jsx";
+import { SEVERITY_BN } from "../safetyText.js";
+
 const CLASS = {
   Major: "sev-major",
   Moderate: "sev-moderate",
@@ -7,5 +10,7 @@ const CLASS = {
 };
 
 export default function SeverityBadge({ value }) {
-  return <span className={`badge ${CLASS[value] || "sev-neutral"}`}>{value || "Unknown"}</span>;
+  const { lang } = useLang();
+  const label = value || "Unknown";
+  return <span className={`badge ${CLASS[value] || "sev-neutral"}`}>{lang === "bn" ? SEVERITY_BN[value] || label : label}</span>;
 }
