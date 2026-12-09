@@ -18,7 +18,10 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install -r backend/requirements.txt
+# Long timeout + retries for slow connections; the BuildKit cache mount keeps
+# already-downloaded wheels between attempts so a retry does not start from zero.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    PIP_NO_CACHE_DIR=0 pip install --default-timeout=180 --retries 10 -r backend/requirements.txt
 
 # ---------- ragseed: build the evidence index once ---------------------------
 # Only the files the index depends on are copied here, so ordinary code changes

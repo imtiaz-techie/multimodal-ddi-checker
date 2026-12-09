@@ -57,6 +57,20 @@ services:
     ports:
       - "8080:80"
 
+  # Optional public HTTPS link via a Cloudflare quick tunnel (no account needed).
+  #   docker compose --profile online up -d
+  #   docker compose logs tunnel        -> look for https://<random>.trycloudflare.com
+  # The link works only while this computer and Docker are running, and it
+  # changes every time the tunnel container restarts.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["online"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://frontend:80
+    depends_on:
+      frontend:
+        condition: service_healthy
+
 volumes:
   pgdata:     # PostgreSQL data (users, PHR, prescriptions, safety checks)
   uploads:    # uploaded prescription images / PDFs and medical reports

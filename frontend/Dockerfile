@@ -3,6 +3,14 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+# Vite 8's bundler (rolldown) needs a Linux-specific native binding. npm sometimes
+# skips optional platform packages silently (npm/cli#4828), especially when the
+# lock file was made on Windows, so install the Alpine (musl) binding if missing.
+RUN if [ ! -d node_modules/@rolldown/binding-linux-x64-musl ]; then \
+      V=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/rolldown/package.json')).version"); \
+      echo "installing missing @rolldown/binding-linux-x64-musl@$V"; \
+      npm install --no-save "@rolldown/binding-linux-x64-musl@$V"; \
+    fi
 COPY . .
 RUN npm run build
 

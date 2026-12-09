@@ -81,7 +81,20 @@ Faster build without the pre-built index: `docker compose build --build-arg BAKE
 2. `docker compose down` then `docker compose up -d`.
 3. Log in again — the allergy must still be there (it is stored in the `pgdata` volume). Uploaded files survive in `uploads`.
 
-## 7. Troubleshooting
+## 7. Public link (share with teammates)
+
+A Cloudflare quick tunnel gives a temporary `https://…trycloudflare.com` link (no account needed):
+
+```powershell
+docker compose --profile online up -d
+docker compose logs tunnel | Select-String trycloudflare.com
+```
+
+- Works only while this computer and Docker Desktop are running.
+- The link changes whenever the `tunnel` container restarts. Run the second command again to get the new one.
+- Anyone with the link can open the app and register. Stop sharing with `docker compose stop tunnel`.
+
+## 8. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
