@@ -4,9 +4,9 @@ SE-331 Software Engineering Design Capstone · Daffodil International University
 
 ## 🚀 Live demo
 
-**[▶ Open RxLens AI](https://conviction-learn-ryan-proven.trycloudflare.com)**: register an account and try a safety check (e.g. *warfarin + aspirin*).
+**[▶ Open RxLens AI](https://rxlens-ai-latest.onrender.com)**: register an account and try a safety check (e.g. *warfarin + aspirin*).
 
-> The demo runs from a team member's computer through a temporary Cloudflare link, so it is online only while that computer is on, and the address changes when it restarts. If the link does not open, ask the team for the current one, or run the app yourself with Docker ([DOCKER_GUIDE.md](DOCKER_GUIDE.md)).
+> Hosted on Render's free plan. After about 15 minutes without visitors the server sleeps, so the first visit can take up to a minute to load. The demo database is reset whenever the server restarts, so register again if your account is gone. This is a demo: do not upload real patient prescriptions. To run the full app yourself, use Docker ([DOCKER_GUIDE.md](DOCKER_GUIDE.md)).
 
 RxLens AI reads Bangladeshi prescriptions (photo, PDF or typed text), maps local brand names to their generic ingredients, keeps a personal/family health record, screens for drug–drug interactions, duplicate therapy, allergy and condition risks, retrieves supporting monograph evidence (RAG), suggests cheaper **clinically equivalent** products, and exports a PDF summary.
 
